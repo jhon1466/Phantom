@@ -135,6 +135,7 @@ public class LoginEventData
 // EventMissionData
 public class EventMissionData
 {
+    public long DailyEventJoinedAt { get; set; }
     public List<int> MissionIdList { get; set; } = [];
     public List<int> DailyMissionIdList { get; set; } = [];
     public int LastDay { get; set; } = 0; // yyyyMMdd
@@ -153,6 +154,12 @@ public class EventShopBuyCountData
     public int EventId { get; set; } = 0;
     public List<EventShopProductData> datas { get; set; } = [];
 }
+
+public sealed record CashShopPackagePurchase(DateTime PeriodStart, int Count);
+
+public sealed record CashShopSubscription(DateTime ExpiresAt, DateTime LastRewardDate);
+
+public sealed record CashShopReceipt(string ProductId, int ListTid, byte[] Reward, bool JupiterConfirmed = false);
 
 public class NormalShopState
 {
