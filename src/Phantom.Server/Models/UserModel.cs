@@ -655,9 +655,21 @@ public class User
         JsonDb.Save();
     }*/
 
-    public int GetDailyCounselCount() => UnlimitedAdvise
-        ? BaseDailyCounselCount
-        : ResetableData.DailyCounselCount.GetValueOrDefault(1, BaseDailyCounselCount);
+    private int GetDailyCounselLimit()
+    {
+        var grade = GameData.Instance.GetInfracoreGrade(InfraCoreLvl);
+        // FunctionList[2] stores the Infra Core bonus to daily Advise attempts.
+        int bonus = grade?.FunctionList?.ElementAtOrDefault(2)?.Function ?? 0;
+        return BaseDailyCounselCount + bonus;
+    }
+
+    public int GetDailyCounselCount()
+    {
+        if (!UnlimitedAdvise && ResetableData.DailyCounselCount.TryGetValue(1, out int remaining))
+            return remaining;
+
+        return GetDailyCounselLimit();
+    }
 
     internal void SetUnlimitedAdvise(bool enabled)
     {
@@ -667,7 +679,7 @@ public class User
                 return;
 
             ResetData();
-            ResetableData.DailyCounselCount[1] = BaseDailyCounselCount;
+            ResetableData.DailyCounselCount[1] = GetDailyCounselLimit();
             UnlimitedAdvise = enabled;
         }
     }
@@ -754,7 +766,7 @@ public class User
 
             DispatchResetCount = 0;
             ResetableData.DispatchCount = GetDispatchCount() + infracore.FunctionList[1].Function;
-            ResetableData.DailyCounselCount[1] = BaseDailyCounselCount + infracore.FunctionList[2].Function;
+            ResetableData.DailyCounselCount[1] = GetDailyCounselLimit();
             GachaDailyFreePulls.Clear();
             DailyDiscountUsed = false;
 
