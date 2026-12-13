@@ -46,6 +46,7 @@ public class User
     public int BanId { get; set; } = 0;
     public DateTime LastReset { get; set; } = DateTime.MinValue;
     public DateTime LastWeeklyReset { get; set; } = DateTime.MinValue;
+    public bool SyncedUtcTriggerHistory { get; set; }
 
     // Game data
     public List<string> CompletedScenarios { get; set; } = [];
@@ -250,7 +251,7 @@ public class User
         {
             Type = type,
             ConditionId = conditionId,
-            CreatedAt = DateTime.UtcNow.AddHours(9).Ticks,
+            CreatedAt = TriggerModelNew.GetStoredTimestamp(DateTime.UtcNow),
             Value = value
         };
 
