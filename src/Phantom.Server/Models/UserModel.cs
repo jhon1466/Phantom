@@ -660,16 +660,23 @@ public class User
         var grade = GameData.Instance.GetInfracoreGrade(InfraCoreLvl);
         // FunctionList[2] stores the Infra Core bonus to daily Advise attempts.
         int bonus = grade?.FunctionList?.ElementAtOrDefault(2)?.Function ?? 0;
-        return BaseDailyCounselCount + bonus;
+        return BaseDailyCounselCount + Math.Clamp(bonus, 0, 7);
     }
 
     public int GetDailyCounselCount()
     {
+        int limit = GetDailyCounselLimit();
         if (!UnlimitedAdvise && ResetableData.DailyCounselCount.TryGetValue(1, out int remaining))
-            return remaining;
+        {
+            int previousLimit = ResetableData.DailyCounselLimitAtLastUpdate ?? limit;
+            return Math.Clamp(remaining + limit - previousLimit, 0, limit);
+        }
 
-        return GetDailyCounselLimit();
+        return limit;
     }
+
+    internal bool CanCounselToday(int nameCode) =>
+        UnlimitedAdvise || (GetDailyCounselCount() > 0 && !ResetableData.CounseledNikkesToday.Contains(nameCode));
 
     internal void SetUnlimitedAdvise(bool enabled)
     {
@@ -680,21 +687,24 @@ public class User
 
             ResetData();
             ResetableData.DailyCounselCount[1] = GetDailyCounselLimit();
+            ResetableData.DailyCounselLimitAtLastUpdate = ResetableData.DailyCounselCount[1];
             UnlimitedAdvise = enabled;
         }
     }
 
     // Call while holding the user's lock so the session and its cost are saved together.
-    internal bool TryConsumeDailyCounsel()
+    internal bool TryConsumeDailyCounsel(int nameCode)
     {
-        if (UnlimitedAdvise)
-            return true;
-
-        int remaining = GetDailyCounselCount();
-        if (remaining <= 0)
+        if (!CanCounselToday(nameCode))
             return false;
 
-        ResetableData.DailyCounselCount[1] = remaining - 1;
+        if (!UnlimitedAdvise)
+        {
+            ResetableData.DailyCounselCount[1] = GetDailyCounselCount() - 1;
+            ResetableData.DailyCounselLimitAtLastUpdate = GetDailyCounselLimit();
+        }
+
+        ResetableData.CounseledNikkesToday.Add(nameCode);
         return true;
     }
 
@@ -731,6 +741,8 @@ public class User
             ResetableData = new()
             {
                 DailyCounselCount = ResetableData.DailyCounselCount,
+                DailyCounselLimitAtLastUpdate = ResetableData.DailyCounselLimitAtLastUpdate,
+                CounseledNikkesToday = ResetableData.CounseledNikkesToday,
                 SimRoomData = new()
                 {
                     // Retain old LegacyBuffs data and currentSeason data
@@ -767,6 +779,7 @@ public class User
             DispatchResetCount = 0;
             ResetableData.DispatchCount = GetDispatchCount() + infracore.FunctionList[1].Function;
             ResetableData.DailyCounselCount[1] = GetDailyCounselLimit();
+            ResetableData.DailyCounselLimitAtLastUpdate = ResetableData.DailyCounselCount[1];
             GachaDailyFreePulls.Clear();
             DailyDiscountUsed = false;
 
