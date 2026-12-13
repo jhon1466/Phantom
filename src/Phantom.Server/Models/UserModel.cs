@@ -46,7 +46,7 @@ public class User
     public int BanId { get; set; } = 0;
     public DateTime LastReset { get; set; } = DateTime.MinValue;
     public DateTime LastWeeklyReset { get; set; } = DateTime.MinValue;
-    public bool SyncedUtcTriggerHistory { get; set; }
+    public int TriggerHistoryVersion { get; set; }
 
     // Game data
     public List<string> CompletedScenarios { get; set; } = [];
@@ -675,7 +675,7 @@ public class User
 
     private void ResetData()
     {
-        bool needsSave = false;
+        bool needsSave = ResetWeeklyMissions(GetWeeklyResetTime(DateTime.UtcNow));
         if (InfraCoreExp > 0)
         {
             int correctLvl = GameData.Instance.GetInfraCoreLev(InfraCoreExp);
@@ -748,6 +748,31 @@ public class User
             JsonDb.Save();
         }
     }
+
+    private bool ResetWeeklyMissions(DateTime weekStart)
+    {
+        if (WeeklyResetableData.WeekStartedAt == weekStart)
+            return false;
+
+        if (WeeklyResetableData.WeekStartedAt == default &&
+            WeeklyResetableData.CompletedWeeklyMissions.Count > 0)
+        {
+            // Legacy saves didn't date individual claims. Preserve the list if there
+            // is evidence of a claim this week, so upgrading cannot grant it twice.
+            using var context = GameContext.CreateNew();
+            long startTicks = TriggerModelNew.GetStoredTimestamp(weekStart);
+            if (context.Triggers.Any(trigger => trigger.UserId == ID &&
+                trigger.Type == Trigger.PointRewardWeekly && trigger.Value > 0 &&
+                trigger.CreatedAt >= startTicks))
+            {
+                WeeklyResetableData.WeekStartedAt = weekStart;
+                return true;
+            }
+        }
+
+        WeeklyResetableData = new() { WeekStartedAt = weekStart };
+        return true;
+    }
     public int GetDateDay()
     {
         // +4 每天4点重新计算 yyyyMMdd
@@ -808,6 +833,18 @@ public class User
     {
         var bannerID = GameData.Instance.gachaTypes.Where(gt => gt.Value.Type == GachaPremiumType.GachaTutorial).Select(gt => gt.Key).First();
         AddGachaPullCount(bannerID, pullCount);
+    }
+
+    internal void RecordGachaRecruitment(int bannerId, int pullCount)
+    {
+        if (pullCount <= 0)
+            return;
+
+        lock (this)
+        {
+            AddGachaPullCount(bannerId, pullCount);
+            AddTrigger(TriggerModelNew.RecordedRecruitment, pullCount);
+        }
     }
 
     /// <summary>

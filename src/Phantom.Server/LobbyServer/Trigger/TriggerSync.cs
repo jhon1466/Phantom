@@ -8,6 +8,7 @@ namespace Phantom.Server.LobbyServer.TriggerController;
 [GameRequest("/trigger/sync")]
 public class TriggerSync : LobbyMessage
 {
+    private const int CurrentTriggerHistoryVersion = 2;
     // Store mission workarounds separately from Alice Diary and real Arena activity.
     private const int RookieArenaDailyMissionId = 10018;
     private const int RookieArenaWeeklyMissionId = 20016;
@@ -40,10 +41,10 @@ public class TriggerSync : LobbyMessage
             .Max() ?? 0;
 
         long effectiveSeq = req.Seq;
-        bool needsUtcHistorySync = !user.SyncedUtcTriggerHistory;
-        if (effectiveSeq > maxId || (needsUtcHistorySync && effectiveSeq > 0))
+        bool needsHistorySync = user.TriggerHistoryVersion < CurrentTriggerHistoryVersion;
+        if (effectiveSeq > maxId || (needsHistorySync && effectiveSeq > 0))
         {
-            Logging.WriteLine($"[TriggerSync] Restarting from seq 0 for user {user.ID} (client seq {req.Seq}, max seq {maxId}, UTC history sync: {needsUtcHistorySync})", LogType.Info);
+            Logging.WriteLine($"[TriggerSync] Restarting from seq 0 for user {user.ID} (client seq {req.Seq}, max seq {maxId}, history update: {needsHistorySync})", LogType.Info);
             response.Restart = true;
             effectiveSeq = 0;
         }
@@ -70,6 +71,17 @@ public class TriggerSync : LobbyMessage
             {
                 trigger.Trigger = (int)Trigger.RookieArenaPlayCount;
             }
+            else if (item.Type == TriggerModelNew.RecordedRecruitment)
+            {
+                trigger.Trigger = (int)Trigger.GachaCharacter;
+            }
+            else if (item.Type == Trigger.GachaCharacter && item.Value > 0 && trigger.CreatedAt > 0)
+            {
+                // Lifetime totals have no pull dates. Keep them outside the week
+                // in which they were imported so they never count as new pulls.
+                var importedAt = new DateTime(trigger.CreatedAt, DateTimeKind.Utc);
+                trigger.CreatedAt = User.GetWeeklyResetTime(importedAt).Ticks - 1;
+            }
 
             triggerCount++;
             response.Triggers.Add(trigger);
@@ -82,13 +94,13 @@ public class TriggerSync : LobbyMessage
         }
         await WriteDataAsync(response);
 
-        if (needsUtcHistorySync)
+        if (needsHistorySync)
         {
             lock (user)
             {
-                if (!user.SyncedUtcTriggerHistory)
+                if (user.TriggerHistoryVersion < CurrentTriggerHistoryVersion)
                 {
-                    user.SyncedUtcTriggerHistory = true;
+                    user.TriggerHistoryVersion = CurrentTriggerHistoryVersion;
                     JsonDb.Save();
                 }
             }
