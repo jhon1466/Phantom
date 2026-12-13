@@ -8,11 +8,16 @@ namespace Phantom.Server.LobbyServer.TriggerController;
 [GameRequest("/trigger/sync")]
 public class TriggerSync : LobbyMessage
 {
+    // Keep the daily workaround separate from Alice Diary and real Arena activity.
+    private const int RookieArenaDailyMissionId = 10018;
+    private const Trigger RookieArenaDailyCredit = (Trigger)(-RookieArenaDailyMissionId);
+
     protected override async Task HandleAsync()
     {
         ReqSyncTrigger req = await ReadData<ReqSyncTrigger>();
         User user = GetUser();
         AliceDiaryProgress.Sync(user, GameContext);
+        SyncRookieArenaDailyMission(user);
 
         // This request is responsible for fetching a log for
         // daily, weekly, challenge mission completion.
@@ -60,6 +65,10 @@ public class TriggerSync : LobbyMessage
                 // The client uses the shared Arena counter to render diary progress.
                 trigger.Trigger = (int)Trigger.RookieArenaPlayCount;
             }
+            else if (item.Type == RookieArenaDailyCredit)
+            {
+                trigger.Trigger = (int)Trigger.RookieArenaPlayCount;
+            }
 
             triggerCount++;
             response.Triggers.Add(trigger);
@@ -71,6 +80,30 @@ public class TriggerSync : LobbyMessage
             }
         }
         await WriteDataAsync(response);
+    }
+
+    private void SyncRookieArenaDailyMission(User user)
+    {
+        if (!GameData.Instance.TriggerTable.TryGetValue(RookieArenaDailyMissionId, out var mission) ||
+            mission.HandlerType != HandlerType.MissionDaily ||
+            mission.Trigger != Trigger.RookieArenaPlayCount ||
+            mission.ConditionValue <= 0)
+            return;
+
+        int resetHour = JsonDb.Instance.ResetHourUtcTime;
+        DateTime now = DateTime.UtcNow;
+        DateTime dayStart = now.AddHours(-resetHour).Date.AddHours(resetHour);
+        // Trigger timestamps are stored with the server's UTC+9 offset.
+        long dayStartTicks = dayStart.AddHours(9).Ticks;
+
+        lock (user)
+        {
+            bool creditedToday = GameContext.Triggers.Any(trigger =>
+                trigger.UserId == user.ID && trigger.Type == RookieArenaDailyCredit &&
+                trigger.CreatedAt >= dayStartTicks);
+            if (!creditedToday)
+                user.AddTrigger(RookieArenaDailyCredit, mission.ConditionValue, mission.ConditionId);
+        }
     }
 }
 
