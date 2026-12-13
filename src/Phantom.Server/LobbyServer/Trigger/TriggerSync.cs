@@ -38,11 +38,10 @@ public class TriggerSync : LobbyMessage
             .Max() ?? 0;
 
         long effectiveSeq = req.Seq;
-        if (effectiveSeq > maxId)
+        bool needsUtcHistorySync = !user.SyncedUtcTriggerHistory;
+        if (effectiveSeq > maxId || (needsUtcHistorySync && effectiveSeq > 0))
         {
-            // The client's cached sequence is ahead of the database (e.g. after trigger cleanup or save restore).
-            // Request the client to restart trigger sync from 0.
-            Logging.WriteLine($"[TriggerSync] Client seq ({req.Seq}) > maxId ({maxId}) for user {user.ID}; requesting restart from 0", LogType.Info);
+            Logging.WriteLine($"[TriggerSync] Restarting from seq 0 for user {user.ID} (client seq {req.Seq}, max seq {maxId}, UTC history sync: {needsUtcHistorySync})", LogType.Info);
             response.Restart = true;
             effectiveSeq = 0;
         }
@@ -80,6 +79,18 @@ public class TriggerSync : LobbyMessage
             }
         }
         await WriteDataAsync(response);
+
+        if (needsUtcHistorySync)
+        {
+            lock (user)
+            {
+                if (!user.SyncedUtcTriggerHistory)
+                {
+                    user.SyncedUtcTriggerHistory = true;
+                    JsonDb.Save();
+                }
+            }
+        }
     }
 
     private void SyncRookieArenaDailyMission(User user)
@@ -93,8 +104,7 @@ public class TriggerSync : LobbyMessage
         int resetHour = JsonDb.Instance.ResetHourUtcTime;
         DateTime now = DateTime.UtcNow;
         DateTime dayStart = now.AddHours(-resetHour).Date.AddHours(resetHour);
-        // Trigger timestamps are stored with the server's UTC+9 offset.
-        long dayStartTicks = dayStart.AddHours(9).Ticks;
+        long dayStartTicks = TriggerModelNew.GetStoredTimestamp(dayStart);
 
         lock (user)
         {
