@@ -36,6 +36,7 @@ type UserSummary = {
   isAdmin: boolean;
   isBanned: boolean;
   sickpulls: boolean;
+  unlimitedAdvise?: boolean;
   characterCount: number;
   lastNormalStageCleared: number;
 };
@@ -157,6 +158,8 @@ export default function GMApp() {
   const [editIsAdmin, setEditIsAdmin] = createSignal(false);
   const [editIsBanned, setEditIsBanned] = createSignal(false);
   const [editSickpulls, setEditSickpulls] = createSignal(false);
+  const [editUnlimitedAdvise, setEditUnlimitedAdvise] = createSignal(false);
+  const [accountPane, setAccountPane] = createSignal<'profile' | 'mods'>('profile');
 
   // Characters & Overload Gear
   const [characters, setCharacters] = createSignal<CharacterRow[]>([]);
@@ -399,6 +402,7 @@ export default function GMApp() {
     setEditIsAdmin(u.isAdmin);
     setEditIsBanned(u.isBanned);
     setEditSickpulls(u.sickpulls);
+    setEditUnlimitedAdvise(!!u.unlimitedAdvise);
     setCharDetail(null);
     try {
       const cur = await api<{ currencies: CurrencyRow[]; availableTypes: CurrencyTypeOption[] }>(
@@ -420,6 +424,7 @@ export default function GMApp() {
         isAdmin: editIsAdmin(),
         isBanned: editIsBanned(),
         sickpulls: editSickpulls(),
+        unlimitedAdvise: editUnlimitedAdvise(),
       });
       notify(`Cuenta #${id} actualizada.`);
       await refreshUsers();
@@ -963,6 +968,27 @@ export default function GMApp() {
                       </button>
                     </div>
 
+                    <div class="flex gap-2">
+                      <button class={accountPane() === 'profile' ? 'primary-button' : 'secondary-button'} onClick={() => setAccountPane('profile')}>{tr('Perfil')}</button>
+                      <button class={accountPane() === 'mods' ? 'primary-button' : 'secondary-button'} onClick={() => setAccountPane('mods')}>{tr('Opciones de juego')}</button>
+                    </div>
+
+                    <Show when={accountPane() === 'mods'}>
+                      <p class="text-xs text-ice-500">{tr('Opciones de juego de esta cuenta. Se aplican al guardar.')}</p>
+                      <div class="flex flex-col gap-3 text-xs text-ice-300">
+                        <label class="flex items-center gap-2 cursor-pointer">
+                          <input type="checkbox" class="accent-[#e5b94c]" checked={editSickpulls()} onChange={(e) => setEditSickpulls(e.currentTarget.checked)} /> {tr('Sick Pulls (SSR)')}
+                        </label>
+                        <label class="flex items-center gap-2 cursor-pointer">
+                          <input type="checkbox" class="accent-[#e5b94c]" checked={editUnlimitedAdvise()} onChange={(e) => setEditUnlimitedAdvise(e.currentTarget.checked)} /> {tr('Consultas ilimitadas')}
+                        </label>
+                      </div>
+                      <div class="pt-2 border-t border-white/[0.06]">
+                        <button class="primary-button" onClick={saveUserChanges}>{tr('Guardar opciones')}</button>
+                      </div>
+                    </Show>
+
+                    <Show when={accountPane() === 'profile'}>
                     <div class="grid grid-cols-2 gap-3">
                       <label class="field-label">
                         {tr('Apodo en el juego')}
@@ -981,9 +1007,6 @@ export default function GMApp() {
                       <label class="flex items-center gap-2 cursor-pointer">
                         <input type="checkbox" class="accent-[#e5b94c]" checked={editIsBanned()} onChange={(e) => setEditIsBanned(e.currentTarget.checked)} /> {tr('Baneado')}
                       </label>
-                      <label class="flex items-center gap-2 cursor-pointer">
-                        <input type="checkbox" class="accent-[#e5b94c]" checked={editSickpulls()} onChange={(e) => setEditSickpulls(e.currentTarget.checked)} /> {tr('Sick Pulls (SSR)')}
-                      </label>
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2.5 pt-2 border-t border-white/[0.06]">
@@ -997,6 +1020,7 @@ export default function GMApp() {
                       />
                       <button class="secondary-button" onClick={updatePassword}>{tr('Cambiar Clave')}</button>
                     </div>
+                    </Show>
                   </section>
 
                   <section class="surface-card p-5 space-y-4">
