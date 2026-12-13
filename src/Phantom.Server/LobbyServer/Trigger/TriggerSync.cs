@@ -8,16 +8,18 @@ namespace Phantom.Server.LobbyServer.TriggerController;
 [GameRequest("/trigger/sync")]
 public class TriggerSync : LobbyMessage
 {
-    // Keep the daily workaround separate from Alice Diary and real Arena activity.
+    // Store mission workarounds separately from Alice Diary and real Arena activity.
     private const int RookieArenaDailyMissionId = 10018;
+    private const int RookieArenaWeeklyMissionId = 20016;
     private const Trigger RookieArenaDailyCredit = (Trigger)(-RookieArenaDailyMissionId);
+    private const Trigger RookieArenaWeeklyCredit = (Trigger)(-RookieArenaWeeklyMissionId);
 
     protected override async Task HandleAsync()
     {
         ReqSyncTrigger req = await ReadData<ReqSyncTrigger>();
         User user = GetUser();
         AliceDiaryProgress.Sync(user, GameContext);
-        SyncRookieArenaDailyMission(user);
+        SyncRookieArenaMissions(user);
 
         // This request is responsible for fetching a log for
         // daily, weekly, challenge mission completion.
@@ -64,7 +66,7 @@ public class TriggerSync : LobbyMessage
                 // The client uses the shared Arena counter to render diary progress.
                 trigger.Trigger = (int)Trigger.RookieArenaPlayCount;
             }
-            else if (item.Type == RookieArenaDailyCredit)
+            else if (item.Type is RookieArenaDailyCredit or RookieArenaWeeklyCredit)
             {
                 trigger.Trigger = (int)Trigger.RookieArenaPlayCount;
             }
@@ -93,27 +95,40 @@ public class TriggerSync : LobbyMessage
         }
     }
 
-    private void SyncRookieArenaDailyMission(User user)
+    private void SyncRookieArenaMissions(User user)
     {
-        if (!GameData.Instance.TriggerTable.TryGetValue(RookieArenaDailyMissionId, out var mission) ||
-            mission.HandlerType != HandlerType.MissionDaily ||
-            mission.Trigger != Trigger.RookieArenaPlayCount ||
-            mission.ConditionValue <= 0)
-            return;
-
-        int resetHour = JsonDb.Instance.ResetHourUtcTime;
         DateTime now = DateTime.UtcNow;
+        int resetHour = JsonDb.Instance.ResetHourUtcTime;
         DateTime dayStart = now.AddHours(-resetHour).Date.AddHours(resetHour);
-        long dayStartTicks = TriggerModelNew.GetStoredTimestamp(dayStart);
 
         lock (user)
         {
-            bool creditedToday = GameContext.Triggers.Any(trigger =>
-                trigger.UserId == user.ID && trigger.Type == RookieArenaDailyCredit &&
-                trigger.CreatedAt >= dayStartTicks);
-            if (!creditedToday)
-                user.AddTrigger(RookieArenaDailyCredit, mission.ConditionValue, mission.ConditionId);
+            FillRookieArenaMission(user, RookieArenaDailyMissionId, HandlerType.MissionDaily,
+                RookieArenaDailyCredit, dayStart);
+            FillRookieArenaMission(user, RookieArenaWeeklyMissionId, HandlerType.MissionWeekly,
+                RookieArenaWeeklyCredit, User.GetWeeklyResetTime(now));
         }
+    }
+
+    private void FillRookieArenaMission(User user, int missionId, HandlerType period, Trigger credit, DateTime start)
+    {
+        if (!GameData.Instance.TriggerTable.TryGetValue(missionId, out var mission) ||
+            mission.HandlerType != period || mission.Trigger != Trigger.RookieArenaPlayCount ||
+            mission.ConditionValue <= 0)
+            return;
+
+        long startTicks = TriggerModelNew.GetStoredTimestamp(start);
+        var progress = GameContext.Triggers.Where(trigger =>
+            trigger.UserId == user.ID && trigger.CreatedAt >= startTicks &&
+            trigger.ConditionId == mission.ConditionId);
+
+        // The weekly counter already includes the daily credits in the same week.
+        long count = progress.Where(trigger => trigger.Type == Trigger.RookieArenaPlayCount ||
+            trigger.Type == RookieArenaDailyCredit ||
+            (period == HandlerType.MissionWeekly && trigger.Type == RookieArenaWeeklyCredit))
+            .Sum(trigger => (long)trigger.Value);
+        if (count < mission.ConditionValue)
+            user.AddTrigger(credit, (int)(mission.ConditionValue - count), mission.ConditionId);
     }
 }
 
