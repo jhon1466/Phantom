@@ -32,6 +32,7 @@ public class Present : LobbyMessage
 
         int totalExpGained = 0;
         int presentsUsed = 0;
+        var updatedItems = new Dictionary<long, DbItemData>();
         CharacterRecord? characterRecord = GameData.Instance.CharacterTable.Values.FirstOrDefault(x => x.NameCode == req.NameCode);
 
         foreach (NetItemData item in req.Items)
@@ -39,7 +40,10 @@ public class Present : LobbyMessage
             ItemMaterialRecord? materialInfo = GameData.Instance.itemMaterialTable.GetValueOrDefault(item.Tid);
             if (item.Count > 0 && materialInfo != null && materialInfo.ItemSubType == ItemSubType.AttractiveMaterial)
             {
-                var stacks = user.Items.Where(x => x.ItemType == item.Tid && x.Count > 0).ToArray();
+                var stacks = user.Items
+                    .Where(stack => stack.ItemType == item.Tid && stack.Count > 0)
+                    .OrderByDescending(stack => stack.Isn == item.Isn)
+                    .ToArray();
                 if (stacks.Sum(stack => (long)stack.Count) < item.Count)
                     continue;
 
@@ -73,6 +77,7 @@ public class Present : LobbyMessage
                     int consumed = Math.Min(stack.Count, remaining);
                     stack.Count -= consumed;
                     remaining -= consumed;
+                    updatedItems[stack.Isn] = stack;
                     if (stack.Count == 0)
                         user.Items.Remove(stack);
                     if (remaining == 0)
@@ -108,7 +113,7 @@ public class Present : LobbyMessage
             GainExp = totalExpGained
         };
 
-        response.Items.AddRange(NetUtils.GetUserItems(user));
+        response.Items.AddRange(updatedItems.Values.Select(NetUtils.UserItemDataToNet));
         if (presentsUsed > 0)
             user.AddTrigger(Trigger.CharacterAttractivePresent, presentsUsed);
 
