@@ -112,6 +112,11 @@ internal sealed class FriendService(User user, GameContext context)
         foreach (var block in state.Blocks.Where(x => x.Owner == Me && Exists(x.Target)))
             response.Blacklist.Add(new NetUserFriendData { User = GetProfileWithTeamCombat(block.Target) });
 
+        // The client uses today's pending points to enable Send & Receive, even before they can be claimed.
+        if (!response.Friend.Any(friend => friend.State == (int)RelationshipState.Accepted &&
+            (friend.IsSend || friend.ReceiveState == (int)GiftState.Available)))
+            response.TodayFriendshipCount = 0;
+
         return response;
     }
 
