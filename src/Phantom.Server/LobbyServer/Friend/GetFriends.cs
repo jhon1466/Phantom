@@ -107,21 +107,21 @@ public sealed class UnblockFriend : FriendMessage<ReqClearBlacklist, ResClearBla
         => new() { Result = service.Unblock(Target(request.ClearUsn)) };
 }
 
-[GameRequest("/friend/send")]
+[GameRequest("/friend/sendfriendship")]
 public sealed class SendFriendPoints : FriendMessage<ReqSendFriendshipPoint, ResSendFriendshipPoint>
 {
     private protected override ResSendFriendshipPoint Handle(FriendService service, ReqSendFriendshipPoint request)
         => new() { Result = service.Send(Target(request.Fusn)) };
 }
 
-[GameRequest("/friend/obtain")]
+[GameRequest("/friend/obtainfriendship")]
 public sealed class ObtainFriendPoints : FriendMessage<ReqObtainFriendshipPoint, ResObtainFriendshipPoint>
 {
     private protected override ResObtainFriendshipPoint Handle(FriendService service, ReqObtainFriendshipPoint request)
         => new() { Result = service.Obtain(Target(request.Fusn)) };
 }
 
-[GameRequest("/friend/all")]
+[GameRequest("/friend/allfriendship")]
 public sealed class ExchangeFriendPoints : FriendMessage<ReqAllFriendshipPoint, ResAllFriendshipPoint>
 {
     private protected override ResAllFriendshipPoint Handle(FriendService service, ReqAllFriendshipPoint request)
