@@ -205,6 +205,75 @@ internal class JsonDb
         }
     }
 
+    // Serialize friend changes with regular saves and commit the balance and mission
+    // triggers in the same SQLite transaction as the relationship and gift state.
+    internal static T ReadFriends<T>(Func<GameContext, T> read)
+    {
+        lock (SaveLock)
+        {
+            using var context = GameContext.CreateNew();
+            return read(context);
+        }
+    }
+
+    internal static void SaveFriends(GameContext context, FriendState state, User user, int points)
+    {
+        var previousState = Instance.Friends;
+        var hadBalance = user.Currency.TryGetValue(CurrencyType.FriendshipPoint, out var previousBalance);
+        Instance.Friends = state;
+        try
+        {
+            if (points > 0)
+                user.Currency[CurrencyType.FriendshipPoint] = checked(previousBalance + points);
+            WriteChanges(context, Instance);
+        }
+        catch
+        {
+            Instance.Friends = previousState;
+            if (points > 0)
+            {
+                if (hadBalance)
+                    user.Currency[CurrencyType.FriendshipPoint] = previousBalance;
+                else
+                    user.Currency.Remove(CurrencyType.FriendshipPoint);
+            }
+            throw;
+        }
+    }
+
+    internal static void SaveInterception(User user, InterceptionAttemptState attempts, int normalTickets,
+        User? rewardInventory = null, params TriggerModelNew[] triggers)
+    {
+        lock (SaveLock)
+        {
+            using var context = GameContext.CreateNew();
+            var previousAttempts = user.ResetableData.InterceptionAttempts;
+            var previousTickets = user.ResetableData.InterceptionTickets;
+            var previousItems = user.Items;
+            var previousCurrency = user.Currency;
+            user.ResetableData.InterceptionAttempts = attempts;
+            user.ResetableData.InterceptionTickets = normalTickets;
+            if (rewardInventory is not null)
+            {
+                user.Items = rewardInventory.Items;
+                user.Currency = rewardInventory.Currency;
+            }
+            try
+            {
+                context.Triggers.AddRange(triggers);
+                WriteChanges(context, Instance);
+            }
+            catch
+            {
+                user.ResetableData.InterceptionAttempts = previousAttempts;
+                user.ResetableData.InterceptionTickets = previousTickets;
+                user.Items = previousItems;
+                user.Currency = previousCurrency;
+                throw;
+            }
+        }
+    }
+
     private static void WriteChanges(GameContext context, CoreInfo info)
     {
         var now = DateTime.UtcNow;

@@ -288,6 +288,15 @@ public class GameData
     [LoadRecord("InterceptSpecialTable.json", "Id")]
     public readonly Dictionary<int, InterceptSpecialRecord> InterceptSpecial = [];
 
+    [LoadRecord("InterceptAnomalousTable.json", "Id")]
+    public readonly Dictionary<int, InterceptAnomalousRecord_Raw> InterceptAnomalous = [];
+
+    [LoadRecord("CooperationEventTable.json", "Id")]
+    public readonly Dictionary<int, CooperationEventRecord> CooperationEvents = [];
+
+    [LoadRecord("MultiRaidTable.json", "Id")]
+    public readonly Dictionary<int, MultiRaidRecord> MultiRaids = [];
+
     [LoadRecord("ConditionRewardTable.json", "Id")]
     public readonly Dictionary<int, ConditionRewardRecord> ConditionRewards = [];
     [LoadRecord("ItemConsumeTable.json", "Id")]

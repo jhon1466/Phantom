@@ -63,6 +63,8 @@ public class DbItemData
 
     // For harmony cubes that can be equipped to multiple characters
     public List<long> CsnList { get; set; } = [];
+
+    internal DbItemData CopyForInventoryReward() => (DbItemData)MemberwiseClone();
 }
 
 public class EquipmentAwakeningData
@@ -281,17 +283,35 @@ public class ResetableData
     public int WipeoutCount { get; set; } = 0;
     public bool ClearedSimulationRoom { get; set; } = false;
     public int InterceptionTickets { get; set; } = 3;
+    public InterceptionAttemptState InterceptionAttempts { get; set; } = new();
     public List<int> CompletedDailyMissions { get; set; } = [];
     public int DailyMissionPoints { get; set; }
     public SimRoomData SimRoomData { get; set; } = new();
 
     public Dictionary<CorporationTowerType, int> TowerCount { get; set; } = System.Enum.GetValues<CorporationTowerType>().ToDictionary(t => t, _ => 0);
     public Dictionary<int, int> DailyCounselCount { get; set; } = [];
+    /// <summary>Co-op (multi raid) rewarded clears today, per event.</summary>
+    public Dictionary<int, int> MultiRaidRewardedCount { get; set; } = [];
     public int? DailyCounselLimitAtLastUpdate { get; set; }
     public HashSet<int> CounseledNikkesToday { get; set; } = [];
     public int DispatchCount { get; set; } = 0;
 
 }
+public record InterceptionAttemptState
+{
+    public const int MaxAnomalousTickets = 5;
+    public int AnomalousTickets { get; init; } = MaxAnomalousTickets;
+    public int PendingAnomalousBoss { get; init; }
+    public long PendingAnomalousEnteredAt { get; init; }
+    public long LastFinishedAnomalousEnteredAt { get; init; }
+    public Dictionary<string, long> NormalDamage { get; init; } = [];
+    public Dictionary<int, long> AnomalousDamage { get; init; } = [];
+    public HashSet<string> AnomalousFinishes { get; init; } = [];
+    // The fast-clear protocol has no request ID. Identical batches in the same daily window share a receipt.
+    public Dictionary<string, long> QuickClears { get; init; } = [];
+    public Dictionary<string, byte[][]> RewardReceipts { get; init; } = [];
+}
+
 public class WeeklyResetableData
 {
     public DateTime WeekStartedAt { get; set; }
