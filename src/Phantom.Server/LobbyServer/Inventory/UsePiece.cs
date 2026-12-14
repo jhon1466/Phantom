@@ -141,8 +141,9 @@ public class UsePiece : LobbyMessage
 
         }
 
-        reward.Currency.Add(new NetCurrencyData() { Type = (int)CurrencyType.DissolutionPoint, Value = totalBodyLabels });
-        user.AddCurrency(CurrencyType.DissolutionPoint, totalBodyLabels);
+        if (totalBodyLabels > 0)
+            RewardUtils.AddSingleCurrencyObject(user, ref reward, CurrencyType.DissolutionPoint, totalBodyLabels);
+
         // Send the final inventory count once per stack, including for batch pulls.
         reward.UserItems.AddRange(updatedSpareBodies.Values.Select(NetUtils.UserItemDataToNet));
         reward.UserItems.Add(NetUtils.UserItemDataToNet(piece));
