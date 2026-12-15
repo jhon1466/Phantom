@@ -1,0 +1,207 @@
+using System.Text.Json;
+using Phantom.Server.Database;
+using Phantom.Server.Models;
+
+namespace Phantom.Server.Services;
+
+internal static class GuildService
+{
+    private const string StateKey = "guilds";
+    private const int MemberLimit = 30;
+    private const int ApplicationLimit = 30;
+    private static readonly object StateLock = new();
+
+    public static GuildSummary[] Search(string? query) => Read(guilds => guilds
+        .Where(guild => string.IsNullOrWhiteSpace(query) ||
+            guild.Name.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase))
+        .OrderBy(guild => guild.Name, StringComparer.OrdinalIgnoreCase)
+        .Take(50).Select(guild => guild.Summary()).ToArray());
+
+    public static GuildResult<GuildDetails> Get(Guid id, ulong viewer) => Read(guilds =>
+    {
+        var guild = guilds.Find(guild => guild.Id == id);
+        return guild is null ? Fail<GuildDetails>(404, "guild_not_found") : Ok(guild.Details(CanModerate(guild, viewer)));
+    });
+
+    public static GuildResult<GuildDetails> Create(ulong actor, string? name, GuildAdmission admission) =>
+        Change<GuildDetails>((db, guilds) =>
+        {
+            name = name?.Trim();
+            if (name is null || name.Length is < 3 or > 40 || name.Any(char.IsControl) || !Enum.IsDefined(admission))
+                return Fail<GuildDetails>(400, "invalid_guild_settings");
+            if (!db.Users.Any(user => user.ID == actor))
+                return Fail<GuildDetails>(404, "user_not_found");
+            if (HasGuild(guilds, actor))
+                return Fail<GuildDetails>(409, "already_in_guild");
+            if (guilds.Any(guild => string.Equals(guild.Name, name, StringComparison.OrdinalIgnoreCase)))
+                return Fail<GuildDetails>(409, "name_taken");
+
+            var guild = new GuildRecord { Id = Guid.NewGuid(), Name = name, Admission = admission };
+            guilds.Add(guild);
+            AddMember(guilds, guild, actor, GuildRole.Leader);
+            return new(201, guild.Details(true));
+        });
+
+    public static GuildResult<string> Join(Guid id, ulong actor) => WithGuild<string>(id, (db, guilds, guild) =>
+    {
+        if (!db.Users.Any(user => user.ID == actor))
+            return Fail<string>(404, "user_not_found");
+        if (HasGuild(guilds, actor))
+            return Fail<string>(409, "already_in_guild");
+        if (guild.Admission == GuildAdmission.Closed)
+            return Fail<string>(403, "admission_closed");
+        if (guild.Members.Count >= MemberLimit)
+            return Fail<string>(409, "guild_full");
+        if (guild.Admission == GuildAdmission.Open)
+        {
+            AddMember(guilds, guild, actor, GuildRole.Member);
+            return Ok("joined");
+        }
+
+        if (guild.Applications.ContainsKey(actor))
+            return Fail<string>(409, "already_requested");
+        if (guild.Applications.Count >= ApplicationLimit)
+            return Fail<string>(409, "application_limit_reached");
+        guild.Applications.Add(actor, new(actor, DateTimeOffset.UtcNow));
+        return Ok("pending");
+    });
+
+    public static GuildResult<string> Cancel(Guid id, ulong actor) => WithGuild<string>(id, (_, _, guild) =>
+        guild.Applications.Remove(actor) ? Ok("cancelled") : Fail<string>(404, "application_not_found"));
+
+    public static GuildResult<string> Review(Guid id, ulong actor, ulong applicant, bool accept) =>
+        WithGuild<string>(id, (db, guilds, guild) =>
+        {
+            if (!CanModerate(guild, actor))
+                return Fail<string>(403, "insufficient_role");
+            if (!guild.Applications.ContainsKey(applicant))
+                return Fail<string>(404, "application_not_found");
+            if (!accept)
+            {
+                guild.Applications.Remove(applicant);
+                return Ok("declined");
+            }
+            if (guild.Admission == GuildAdmission.Closed)
+                return Fail<string>(403, "admission_closed");
+            if (guild.Members.Count >= MemberLimit || HasGuild(guilds, applicant))
+                return Fail<string>(409, "membership_unavailable");
+            if (!db.Users.Any(user => user.ID == applicant))
+                return Fail<string>(404, "user_not_found");
+            AddMember(guilds, guild, applicant, GuildRole.Member);
+            return Ok("accepted");
+        });
+
+    public static GuildResult<string> Leave(Guid id, ulong actor) => WithGuild<string>(id, (_, guilds, guild) =>
+    {
+        if (!guild.Members.TryGetValue(actor, out var member))
+            return Fail<string>(404, "member_not_found");
+        if (member.Role == GuildRole.Leader && guild.Members.Count > 1)
+            return Fail<string>(409, "transfer_leadership_first");
+        guild.Members.Remove(actor);
+        if (guild.Members.Count == 0)
+            guilds.Remove(guild);
+        return Ok("left");
+    });
+
+    public static GuildResult<string> RemoveMember(Guid id, ulong actor, ulong target) =>
+        WithGuild<string>(id, (_, _, guild) =>
+        {
+            if (!CanModerate(guild, actor) || actor == target)
+                return Fail<string>(403, "insufficient_role");
+            if (!guild.Members.TryGetValue(target, out var member))
+                return Fail<string>(404, "member_not_found");
+            if (guild.Members[actor].Role <= member.Role)
+                return Fail<string>(403, "insufficient_role");
+            guild.Members.Remove(target);
+            return Ok("removed");
+        });
+
+    public static GuildResult<string> SetRole(Guid id, ulong actor, ulong target, GuildRole role) =>
+        WithGuild<string>(id, (_, _, guild) =>
+        {
+            if (!IsLeader(guild, actor) || actor == target)
+                return Fail<string>(403, "insufficient_role");
+            if (!Enum.IsDefined(role))
+                return Fail<string>(400, "invalid_role");
+            if (!guild.Members.TryGetValue(target, out var member))
+                return Fail<string>(404, "member_not_found");
+            if (role == GuildRole.Leader)
+                guild.Members[actor] = guild.Members[actor] with { Role = GuildRole.Member };
+            guild.Members[target] = member with { Role = role };
+            return Ok("updated");
+        });
+
+    public static GuildResult<string> SetAdmission(Guid id, ulong actor, GuildAdmission admission) =>
+        WithGuild<string>(id, (_, _, guild) =>
+        {
+            if (!IsLeader(guild, actor))
+                return Fail<string>(403, "insufficient_role");
+            if (!Enum.IsDefined(admission))
+                return Fail<string>(400, "invalid_admission");
+            guild.Admission = admission;
+            return Ok("updated");
+        });
+
+    private static bool IsLeader(GuildRecord guild, ulong actor) =>
+        guild.Members.TryGetValue(actor, out var member) && member.Role == GuildRole.Leader;
+
+    private static bool CanModerate(GuildRecord guild, ulong actor) =>
+        guild.Members.TryGetValue(actor, out var member) && member.Role >= GuildRole.Officer;
+
+    private static bool HasGuild(List<GuildRecord> guilds, ulong user) =>
+        guilds.Any(guild => guild.Members.ContainsKey(user));
+
+    private static void AddMember(List<GuildRecord> guilds, GuildRecord guild, ulong user, GuildRole role)
+    {
+        guild.Members.Add(user, new(user, role, DateTimeOffset.UtcNow));
+        foreach (var candidate in guilds)
+            candidate.Applications.Remove(user);
+    }
+
+    private static GuildResult<T> WithGuild<T>(Guid id, Func<GameContext, List<GuildRecord>, GuildRecord, GuildResult<T>> operation) =>
+        Change<T>((db, guilds) =>
+        {
+            var guild = guilds.Find(guild => guild.Id == id);
+            return guild is null ? Fail<T>(404, "guild_not_found") : operation(db, guilds, guild);
+        });
+
+    private static T Read<T>(Func<List<GuildRecord>, T> read)
+    {
+        lock (StateLock)
+        {
+            using var db = GameContext.CreateNew();
+            return read(Load(db.ServerState.Find(StateKey)));
+        }
+    }
+
+    private static GuildResult<T> Change<T>(Func<GameContext, List<GuildRecord>, GuildResult<T>> change)
+    {
+        lock (StateLock)
+        {
+            using var db = GameContext.CreateNew();
+            var row = db.ServerState.Find(StateKey);
+            var guilds = Load(row);
+            var result = change(db, guilds);
+            if (result.Status >= 400)
+                return result;
+
+            if (row is null)
+            {
+                row = new() { Key = StateKey };
+                db.ServerState.Add(row);
+            }
+            row.Value = JsonSerializer.Serialize(guilds);
+            row.UpdatedAt = DateTime.UtcNow;
+            db.SaveChanges();
+            return result;
+        }
+    }
+
+    private static List<GuildRecord> Load(ServerStateEntry? row) => row is null
+        ? []
+        : JsonSerializer.Deserialize<List<GuildRecord>>(row.Value)
+            ?? throw new InvalidDataException("Guild state is missing from its database row.");
+
+    private static GuildResult<T> Ok<T>(T value) => new(200, value);
+    private static GuildResult<T> Fail<T>(int status, string error) => new(status, Error: error);
+}
