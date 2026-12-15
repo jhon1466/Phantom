@@ -4,7 +4,7 @@ using Phantom.Server.Models;
 
 namespace Phantom.Server.Services;
 
-internal static class GuildService
+internal static partial class GuildService
 {
     private const string StateKey = "guilds";
     private const int MemberLimit = 30;
@@ -67,11 +67,13 @@ internal static class GuildService
             return Fail<string>(409, "already_in_guild");
         if (guild.Admission == GuildAdmission.Closed)
             return Fail<string>(403, "admission_closed");
+        if (guild.JoinLevel > 0 && GetLevel(actor) < guild.JoinLevel)
+            return Fail<string>(403, "invalid_level");
         if (guild.Members.Count >= MemberLimit)
             return Fail<string>(409, "guild_full");
         if (guild.Admission == GuildAdmission.Open)
         {
-            AddMember(guilds, guild, actor, GuildRole.Member);
+            AddMember(guilds, guild, actor, GuildRole.Member, db.Users.Find(actor)?.Nickname);
             return Ok("joined");
         }
 
@@ -100,11 +102,15 @@ internal static class GuildService
             }
             if (guild.Admission == GuildAdmission.Closed)
                 return Fail<string>(403, "admission_closed");
-            if (guild.Members.Count >= MemberLimit || HasGuild(guilds, applicant))
-                return Fail<string>(409, "membership_unavailable");
+            if (guild.Members.Count >= MemberLimit)
+                return Fail<string>(409, "guild_full");
+            if (HasGuild(guilds, applicant))
+                return Fail<string>(409, "already_in_guild");
+            if (guild.JoinLevel > 0 && GetLevel(applicant) < guild.JoinLevel)
+                return Fail<string>(403, "invalid_level");
             if (!db.Users.Any(user => user.ID == applicant))
                 return Fail<string>(404, "user_not_found");
-            AddMember(guilds, guild, applicant, GuildRole.Member);
+            AddMember(guilds, guild, applicant, GuildRole.Member, db.Users.Find(applicant)?.Nickname);
             return Ok("accepted");
         });
 
@@ -168,11 +174,19 @@ internal static class GuildService
     private static bool HasGuild(List<GuildRecord> guilds, ulong user) =>
         guilds.Any(guild => guild.Members.ContainsKey(user));
 
-    private static void AddMember(List<GuildRecord> guilds, GuildRecord guild, ulong user, GuildRole role)
+    private static void AddMember(List<GuildRecord> guilds, GuildRecord guild, ulong user, GuildRole role,
+        string? nickname = null)
     {
         guild.Members.Add(user, new(user, role, DateTimeOffset.UtcNow));
         foreach (var candidate in guilds)
             candidate.Applications.Remove(user);
+        if (!string.IsNullOrEmpty(nickname))
+        {
+            var seq = (guild.Logs.LastOrDefault()?.Sequence ?? 0) + 1;
+            guild.Logs.Add(new(seq, "GUILD_JOIN_MESSAGE_COMPLITE", nickname, DateTime.UtcNow.Ticks));
+            if (guild.Logs.Count > HistoryLimit)
+                guild.Logs.RemoveAt(0);
+        }
     }
 
     private static GuildResult<T> WithGuild<T>(Guid id, Func<GameContext, List<GuildRecord>, GuildRecord, GuildResult<T>> operation) =>
@@ -191,26 +205,32 @@ internal static class GuildService
         }
     }
 
-    private static GuildResult<T> Change<T>(Func<GameContext, List<GuildRecord>, GuildResult<T>> change)
+    private static GuildResult<T> Change<T>(Func<GameContext, List<GuildRecord>, GuildResult<T>> change,
+        Action<GameContext>? save = null)
     {
         lock (StateLock)
         {
-            using var db = GameContext.CreateNew();
-            var row = db.ServerState.Find(StateKey);
-            var guilds = Load(row);
-            var result = change(db, guilds);
-            if (result.Status >= 400)
-                return result;
-
-            if (row is null)
+            return JsonDb.ReadFriends(db =>
             {
-                row = new() { Key = StateKey };
-                db.ServerState.Add(row);
-            }
-            row.Value = JsonSerializer.Serialize(guilds);
-            row.UpdatedAt = DateTime.UtcNow;
-            db.SaveChanges();
-            return result;
+                var row = db.ServerState.Find(StateKey);
+                var guilds = Load(row);
+                var result = change(db, guilds);
+                if (result.Status >= 400)
+                    return result;
+
+                if (row is null)
+                {
+                    row = new() { Key = StateKey };
+                    db.ServerState.Add(row);
+                }
+                row.Value = JsonSerializer.Serialize(guilds);
+                row.UpdatedAt = DateTime.UtcNow;
+                if (save is null)
+                    db.SaveChanges();
+                else
+                    save(db);
+                return result;
+            });
         }
     }
 

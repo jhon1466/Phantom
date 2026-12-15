@@ -11,8 +11,13 @@ internal static class GuildResponse
         Name = guild.Guild.Name,
         Emblem = guild.Emblem,
         Locale = guild.Locale,
+        Notice = guild.Notice,
+        Desc = guild.Description,
+        JoinLevel = guild.JoinLevel,
         JoinType = (int)guild.Guild.Admission,
-        Grade = 1
+        Grade = 1,
+        UnionRaidTier = (int)DefaultRaidTier.RankType,
+        UnionRaidTierNumber = DefaultRaidTier.TierNumber
     };
 
     public static NetSimpleGuildData CreateSummary(GuildDetails guild) => new()
@@ -21,8 +26,15 @@ internal static class GuildResponse
         Name = guild.Guild.Name,
         Emblem = guild.Emblem,
         Grade = 1,
-        MemberCount = guild.Guild.MemberCount
+        MemberCount = guild.Guild.MemberCount,
+        UnionRaidTier = (int)DefaultRaidTier.RankType,
+        UnionRaidTierNumber = DefaultRaidTier.TierNumber
     };
+
+    private static Data.UnionRaidRankingTierRecord DefaultRaidTier =>
+        Data.GameData.Instance?.UnionRaidRankingTierTable.Values
+            .OrderByDescending(tier => tier.RankType).ThenBy(tier => tier.TierNumber).FirstOrDefault()
+        ?? new() { RankType = Data.UnionRaidRankingTier.Beginner, TierNumber = 1 };
 
     public static IEnumerable<NetGuildMemberData> CreateMembers(GameContext context, GuildDetails guild)
     {
@@ -45,7 +57,7 @@ internal static class GuildResponse
                 IconPrism = player.ProfileIconIsPrism,
                 Frame = player.ProfileFrame,
                 UserTitleId = player.TitleId,
-                SendMailAt = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTime(DateTime.UnixEpoch),
+                SendMailAt = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTime(member.MailSentAt ?? DateTime.UnixEpoch),
                 LastActionAt = player.LastLogin.Ticks
             };
         }
