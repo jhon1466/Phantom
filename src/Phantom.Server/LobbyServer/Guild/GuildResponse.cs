@@ -1,0 +1,52 @@
+using Phantom.Server.Database;
+using Phantom.Server.Models;
+
+namespace Phantom.Server.LobbyServer.Guild;
+
+internal static class GuildResponse
+{
+    public static NetGuildData CreateDetails(GuildDetails guild) => new()
+    {
+        Gsn = guild.Number,
+        Name = guild.Guild.Name,
+        Emblem = guild.Emblem,
+        Locale = guild.Locale,
+        JoinType = (int)guild.Guild.Admission,
+        Grade = 1
+    };
+
+    public static NetSimpleGuildData CreateSummary(GuildDetails guild) => new()
+    {
+        Gsn = guild.Number,
+        Name = guild.Guild.Name,
+        Emblem = guild.Emblem,
+        Grade = 1,
+        MemberCount = guild.Guild.MemberCount
+    };
+
+    public static IEnumerable<NetGuildMemberData> CreateMembers(GameContext context, GuildDetails guild)
+    {
+        foreach (var member in guild.Members)
+        {
+            var player = JsonDb.GetUser(member.UserId);
+            var account = context.Users.Find(member.UserId);
+            if (player is null || account is null || member.UserId > long.MaxValue)
+                continue;
+
+            yield return new NetGuildMemberData
+            {
+                Usn = (long)member.UserId,
+                Type = (int)member.Role,
+                JoinedAt = member.JoinedAt.UtcTicks,
+                Nickname = account.Nickname,
+                Lv = player.userPointData.UserLevel,
+                Server = 1001,
+                Icon = player.ProfileIconId,
+                IconPrism = player.ProfileIconIsPrism,
+                Frame = player.ProfileFrame,
+                UserTitleId = player.TitleId,
+                LastActionAt = player.LastLogin.Ticks
+            };
+        }
+    }
+}

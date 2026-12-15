@@ -23,6 +23,12 @@ internal static class GuildService
         return guild is null ? Fail<GuildDetails>(404, "guild_not_found") : Ok(guild.Details(CanModerate(guild, viewer)));
     });
 
+    public static GuildDetails? FindMembership(ulong userId) => Read(guilds =>
+        guilds.Find(guild => guild.Members.ContainsKey(userId))?.Details(false));
+
+    public static GuildDetails? FindByNumber(long number) => number <= 0 ? null : Read(guilds =>
+        guilds.Find(guild => GuildRecord.GetNumber(guild.Id) == number)?.Details(false));
+
     public static GuildResult<GuildDetails> Create(ulong actor, string? name, GuildAdmission admission,
         int emblem = 0, string locale = "") =>
         Change<GuildDetails>((db, guilds) =>

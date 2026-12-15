@@ -15,29 +15,8 @@ public class CreateGuild : LobbyMessage
         var response = new ResCreateGuild();
         if (result.Value is { } created)
         {
-            var founder = created.Members.Single();
-            response.Guild = new NetGuildData
-            {
-                Gsn = created.Number,
-                Name = created.Guild.Name,
-                Emblem = created.Emblem,
-                Locale = created.Locale,
-                JoinType = (int)created.Guild.Admission,
-                Grade = 1
-            };
-            response.Members.Add(new NetGuildMemberData
-            {
-                Usn = checked((long)player.ID),
-                Type = (int)founder.Role,
-                JoinedAt = founder.JoinedAt.UtcTicks,
-                Nickname = player.Nickname ?? "",
-                Lv = player.userPointData.UserLevel,
-                Server = 1001,
-                Icon = player.ProfileIconId,
-                IconPrism = player.ProfileIconIsPrism,
-                Frame = player.ProfileFrame,
-                LastActionAt = player.LastLogin.Ticks
-            });
+            response.Guild = GuildResponse.CreateDetails(created);
+            response.Members.Add(GuildResponse.CreateMembers(GameContext, created));
         }
         else
         {
