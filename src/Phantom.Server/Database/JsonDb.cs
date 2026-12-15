@@ -274,7 +274,7 @@ internal class JsonDb
         }
     }
 
-    internal static void SaveGuildMail(GameContext context) => WriteChanges(context, Instance);
+    internal static void SaveGuildState(GameContext context) => WriteChanges(context, Instance);
 
     private static void WriteChanges(GameContext context, CoreInfo info)
     {

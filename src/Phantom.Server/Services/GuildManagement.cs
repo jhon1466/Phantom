@@ -12,12 +12,13 @@ internal static partial class GuildService
     public static GuildDetails[] Discover(string query) => Read(guilds => guilds
         .Where(guild => string.IsNullOrWhiteSpace(query) ||
             guild.Name.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase) ||
-            GuildRecord.GetNumber(guild.Id).ToString() == query.Trim())
+            guild.Number.ToString() == query.Trim())
         .OrderBy(guild => guild.Name, StringComparer.OrdinalIgnoreCase)
         .Take(50).Select(guild => guild.Details(false)).ToArray());
 
     private static GuildRecord? ByNumber(List<GuildRecord> guilds, long number) =>
-        guilds.Find(guild => GuildRecord.GetNumber(guild.Id) == number);
+        guilds.Find(guild => guild.Number == number) ??
+        guilds.Find(guild => guild.LegacyNumber == number);
 
     private static string? ManagementError(GuildRecord? guild, ulong actor, bool leaderOnly = false)
     {

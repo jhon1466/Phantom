@@ -1,5 +1,6 @@
 using Phantom.Server.Database;
 using Phantom.Server.Models;
+using Phantom.Server.Utils;
 
 namespace Phantom.Server.LobbyServer.Guild;
 
@@ -16,6 +17,10 @@ internal static class GuildResponse
         JoinLevel = guild.JoinLevel,
         JoinType = (int)guild.Guild.Admission,
         Grade = 1,
+        Exp = guild.ActivityTotal,
+        ActivityPoint = guild.ActivityTotal,
+        ActivityPointDaily = guild.ActivityDaily,
+        ActivityPointRecent = guild.ActivityRecent,
         UnionRaidTier = (int)DefaultRaidTier.RankType,
         UnionRaidTierNumber = DefaultRaidTier.TierNumber
     };
@@ -27,6 +32,9 @@ internal static class GuildResponse
         Emblem = guild.Emblem,
         Grade = 1,
         MemberCount = guild.Guild.MemberCount,
+        ActivityPoint = guild.ActivityTotal,
+        ActivityPointDaily = guild.ActivityDaily,
+        ActivityPointRecent = guild.ActivityRecent,
         UnionRaidTier = (int)DefaultRaidTier.RankType,
         UnionRaidTierNumber = DefaultRaidTier.TierNumber
     };
@@ -52,6 +60,9 @@ internal static class GuildResponse
                 JoinedAt = member.JoinedAt.UtcTicks,
                 Nickname = account.Nickname,
                 Lv = player.userPointData.UserLevel,
+                TeamCombat = NetUtils.GetDisplayedTeam(player).TeamCombat,
+                ActivityPointDaily = member.ActivityDaily,
+                ActivityPointRecent = member.ActivityRecent,
                 Server = 1001,
                 Icon = player.ProfileIconId,
                 IconPrism = player.ProfileIconIsPrism,

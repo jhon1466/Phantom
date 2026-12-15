@@ -9,6 +9,8 @@ internal static partial class GuildService
     private const string StateKey = "guilds";
     private const int MemberLimit = 30;
     private const int ApplicationLimit = 30;
+    private const int FirstUnionNumber = 1000;
+    private const int LastUnionNumber = 9999;
     private static readonly object StateLock = new();
 
     public static GuildSummary[] Search(string? query) => Read(guilds => guilds
@@ -27,7 +29,7 @@ internal static partial class GuildService
         guilds.Find(guild => guild.Members.ContainsKey(userId))?.Details(false));
 
     public static GuildDetails? FindByNumber(long number) => number <= 0 ? null : Read(guilds =>
-        guilds.Find(guild => GuildRecord.GetNumber(guild.Id) == number)?.Details(false));
+        ByNumber(guilds, number)?.Details(false));
 
     public static GuildResult<GuildDetails> Create(ulong actor, string? name, GuildAdmission admission,
         int emblem = 0, string locale = "") =>
@@ -45,15 +47,12 @@ internal static partial class GuildService
             if (guilds.Any(guild => string.Equals(guild.Name, name, StringComparison.OrdinalIgnoreCase)))
                 return Fail<GuildDetails>(409, "name_taken");
 
-            var numbers = guilds.Select(guild => GuildRecord.GetNumber(guild.Id)).ToHashSet();
-            numbers.Add(0);
-            Guid id;
-            do
-            {
-                id = Guid.NewGuid();
-            } while (numbers.Contains(GuildRecord.GetNumber(id)));
+            var numbers = guilds.Select(guild => guild.Number).ToHashSet();
+            int number = AvailableUnionNumber(numbers);
+            if (number == 0)
+                return Fail<GuildDetails>(409, "union_id_capacity");
 
-            var guild = new GuildRecord { Id = id, Name = name, Admission = admission, Emblem = emblem, Locale = locale };
+            var guild = new GuildRecord { Id = Guid.NewGuid(), Number = number, Name = name, Admission = admission, Emblem = emblem, Locale = locale };
             guilds.Add(guild);
             AddMember(guilds, guild, actor, GuildRole.Leader);
             return new(201, guild.Details(true));
@@ -201,7 +200,7 @@ internal static partial class GuildService
         lock (StateLock)
         {
             using var db = GameContext.CreateNew();
-            return read(Load(db.ServerState.Find(StateKey)));
+            return read(LoadAndMigrate(db));
         }
     }
 
@@ -212,8 +211,8 @@ internal static partial class GuildService
         {
             return JsonDb.ReadFriends(db =>
             {
+                var guilds = LoadAndMigrate(db);
                 var row = db.ServerState.Find(StateKey);
-                var guilds = Load(row);
                 var result = change(db, guilds);
                 if (result.Status >= 400)
                     return result;
@@ -232,6 +231,33 @@ internal static partial class GuildService
                 return result;
             });
         }
+    }
+
+    private static int AvailableUnionNumber(HashSet<int> taken) =>
+        Enumerable.Range(FirstUnionNumber, LastUnionNumber - FirstUnionNumber + 1)
+            .FirstOrDefault(number => !taken.Contains(number));
+
+    private static List<GuildRecord> LoadAndMigrate(GameContext db)
+    {
+        var row = db.ServerState.Find(StateKey);
+        var guilds = Load(row);
+        if (row is null || guilds.All(guild => guild.Number != 0))
+            return guilds;
+
+        var numbers = guilds.Select(guild => guild.Number).ToHashSet();
+        foreach (var guild in guilds.Where(guild => guild.Number == 0).OrderBy(guild => guild.Id))
+        {
+            int number = AvailableUnionNumber(numbers);
+            if (number == 0)
+                throw new InvalidDataException("Not enough four-digit numbers to migrate existing Unions.");
+            guild.Number = number;
+            numbers.Add(number);
+        }
+
+        row.Value = JsonSerializer.Serialize(guilds);
+        row.UpdatedAt = DateTime.UtcNow;
+        db.SaveChanges();
+        return guilds;
     }
 
     private static List<GuildRecord> Load(ServerStateEntry? row) => row is null

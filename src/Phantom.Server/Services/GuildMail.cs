@@ -65,7 +65,7 @@ internal static partial class GuildService
                     var badge = recipient.AddBadge(BadgeContents.Mailbox, mail.Msn.ToString());
                     added.Add((recipient, mail.Msn, badge, previousSeq));
                 }
-                JsonDb.SaveGuildMail(db);
+                JsonDb.SaveGuildState(db);
             }
             catch
             {
