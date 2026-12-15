@@ -16,7 +16,9 @@ public class GetUnionRaidStatus : LobbyMessage
                 UnionRaidState = UnionRaidState.Disable,
                 PeriodData = new(),
                 UnionRaidJoinData = new(),
-                CurrentStatus = new(),
+                // Select the damage result explicitly. An unset result is invalid
+                // even when the raid is disabled and no damage was recorded.
+                CurrentStatus = new() { LastBossTotalDamage = 0 },
                 UnionRaidRanking = new()
             },
             BanPeriod = new()
