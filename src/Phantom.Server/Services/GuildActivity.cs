@@ -29,7 +29,12 @@ internal static partial class GuildService
                 if (!guild.ActivityByDay.TryGetValue(day, out var contributions))
                     guild.ActivityByDay[day] = contributions = [];
                 contributions[user.ID] = contributions.GetValueOrDefault(user.ID) + credit;
+                int previousGrade = guild.Progression().Grade;
                 guild.ActivityTotal += credit;
+                int grade = guild.Progression().Grade;
+                if (grade > previousGrade)
+                    AddLog(guild, "GUILD_JOURNAL_GUILD_LEVEL_CHANGED",
+                        new GuildLogArgument(grade.ToString(System.Globalization.CultureInfo.InvariantCulture)));
                 return Ok(true);
             }, JsonDb.SaveGuildState);
             if (saved.Value)

@@ -87,13 +87,19 @@ public class GetGuildLog : LobbyMessage
             response.Result = GetGuildLogResult.Ok;
             foreach (var entry in entries)
             {
-                response.Logs.Add(new NetGuildLog
+                var log = new NetGuildLog
                 {
                     Seq = entry.Sequence,
-                    Id = entry.Key,
-                    CreatedAt = entry.CreatedAt,
-                    Arguments = { new NetGuildLogArgs { Value = entry.Player } }
-                });
+                    Id = entry.Key == "GUILD_JOIN_MESSAGE_COMPLITE" ? "GUILD_JOURNAL_JOIN" : entry.Key,
+                    CreatedAt = entry.CreatedAt
+                };
+                var arguments = entry.Arguments ?? [new(entry.Player)];
+                log.Arguments.AddRange(arguments.Select(argument => new NetGuildLogArgs
+                {
+                    Value = argument.Value,
+                    IsLocaleKey = argument.IsLocaleKey
+                }));
+                response.Logs.Add(log);
             }
         }
         await WriteDataAsync(response);

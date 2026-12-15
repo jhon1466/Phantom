@@ -21,22 +21,21 @@ internal static partial class GuildService
         guilds.Find(guild => guild.LegacyNumber == number);
 
     public static GuildResult<string> ChangeManager(long number, ulong actor, ulong target) =>
-        Change<string>((_, guilds) =>
+        Change<string>((db, guilds) =>
         {
             var guild = ByNumber(guilds, number);
             if (ManagementError(guild, actor, leaderOnly: true) is { } error)
                 return Fail<string>(403, error);
             if (actor == target || !guild!.Members.TryGetValue(target, out var member))
                 return Fail<string>(404, "member_not_found");
-            guild.Members[target] = member with
-            {
-                Role = member.Role == GuildRole.Officer ? GuildRole.Member : GuildRole.Officer
-            };
+            var role = member.Role == GuildRole.Officer ? GuildRole.Member : GuildRole.Officer;
+            guild.Members[target] = member with { Role = role };
+            LogRoleChange(db, guild, actor, target, member.Role, role);
             return Ok("updated");
         });
 
     public static GuildResult<string> TransferLeadership(long number, ulong actor, ulong target) =>
-        Change<string>((_, guilds) =>
+        Change<string>((db, guilds) =>
         {
             var guild = ByNumber(guilds, number);
             if (ManagementError(guild, actor, leaderOnly: true) is { } error)
@@ -45,11 +44,12 @@ internal static partial class GuildService
                 return Fail<string>(404, "member_not_found");
             guild.Members[actor] = guild.Members[actor] with { Role = GuildRole.Member };
             guild.Members[target] = member with { Role = GuildRole.Leader };
+            LogRoleChange(db, guild, actor, target, member.Role, GuildRole.Leader);
             return Ok("updated");
         });
 
     public static GuildResult<string> KickMember(long number, ulong actor, ulong target) =>
-        Change<string>((_, guilds) =>
+        Change<string>((db, guilds) =>
         {
             var guild = ByNumber(guilds, number);
             if (ManagementError(guild, actor) is { } error)
@@ -58,7 +58,7 @@ internal static partial class GuildService
                 return Fail<string>(404, "member_not_found");
             if (actor == target || guild.Members[actor].Role <= member.Role)
                 return Fail<string>(403, "insufficient_role");
-            guild.Members.Remove(target);
+            RemoveAndLog(db, guild, actor, target);
             return Ok("removed");
         });
 

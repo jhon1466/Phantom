@@ -60,6 +60,7 @@ internal static partial class GuildService
             var guild = new GuildRecord { Id = Guid.NewGuid(), Number = number, Name = name, Admission = admission, Emblem = emblem, Locale = locale };
             guilds.Add(guild);
             AddMember(guilds, guild, actor, GuildRole.Leader);
+            AddLog(guild, "GUILD_JOURNAL_GUILD_CREATE", new GuildLogArgument(PlayerName(db, actor)));
             return new(201, guild.Details(true));
         });
 
@@ -118,7 +119,7 @@ internal static partial class GuildService
             return Ok("accepted");
         });
 
-    public static GuildResult<string> Leave(Guid id, ulong actor) => WithGuild<string>(id, (_, guilds, guild) =>
+    public static GuildResult<string> Leave(Guid id, ulong actor) => WithGuild<string>(id, (db, guilds, guild) =>
     {
         if (!guild.Members.TryGetValue(actor, out var member))
             return Fail<string>(404, "member_not_found");
@@ -127,11 +128,13 @@ internal static partial class GuildService
         guild.Members.Remove(actor);
         if (guild.Members.Count == 0)
             guilds.Remove(guild);
+        else
+            AddLog(guild, "GUILD_JOURNAL_QUIT", new GuildLogArgument(PlayerName(db, actor)));
         return Ok("left");
     });
 
     public static GuildResult<string> RemoveMember(Guid id, ulong actor, ulong target) =>
-        WithGuild<string>(id, (_, _, guild) =>
+        WithGuild<string>(id, (db, _, guild) =>
         {
             if (!CanModerate(guild, actor) || actor == target)
                 return Fail<string>(403, "insufficient_role");
@@ -139,12 +142,12 @@ internal static partial class GuildService
                 return Fail<string>(404, "member_not_found");
             if (guild.Members[actor].Role <= member.Role)
                 return Fail<string>(403, "insufficient_role");
-            guild.Members.Remove(target);
+            RemoveAndLog(db, guild, actor, target);
             return Ok("removed");
         });
 
     public static GuildResult<string> SetRole(Guid id, ulong actor, ulong target, GuildRole role) =>
-        WithGuild<string>(id, (_, _, guild) =>
+        WithGuild<string>(id, (db, _, guild) =>
         {
             if (!IsLeader(guild, actor) || actor == target)
                 return Fail<string>(403, "insufficient_role");
@@ -155,6 +158,7 @@ internal static partial class GuildService
             if (role == GuildRole.Leader)
                 guild.Members[actor] = guild.Members[actor] with { Role = GuildRole.Member };
             guild.Members[target] = member with { Role = role };
+            LogRoleChange(db, guild, actor, target, member.Role, role);
             return Ok("updated");
         });
 
@@ -185,12 +189,7 @@ internal static partial class GuildService
         foreach (var candidate in guilds)
             candidate.Applications.Remove(user);
         if (!string.IsNullOrEmpty(nickname))
-        {
-            var seq = (guild.Logs.LastOrDefault()?.Sequence ?? 0) + 1;
-            guild.Logs.Add(new(seq, "GUILD_JOIN_MESSAGE_COMPLITE", nickname, DateTime.UtcNow.Ticks));
-            if (guild.Logs.Count > HistoryLimit)
-                guild.Logs.RemoveAt(0);
-        }
+            AddLog(guild, "GUILD_JOURNAL_JOIN", new GuildLogArgument(nickname));
     }
 
     private static GuildResult<T> WithGuild<T>(Guid id, Func<GameContext, List<GuildRecord>, GuildRecord, GuildResult<T>> operation) =>

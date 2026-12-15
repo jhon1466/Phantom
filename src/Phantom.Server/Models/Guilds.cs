@@ -19,7 +19,9 @@ public sealed record GuildDetails(GuildSummary Guild, GuildMember[] Members, Gui
     int ActivityTotal, int ActivityDaily, int ActivityRecent, int Grade, int Experience, int MemberLimit);
 
 internal sealed record GuildChatMessage(string Id, ulong Sender, string Text, long CreatedAt, bool Deleted = false);
-internal sealed record GuildLogEntry(long Sequence, string Key, string Player, long CreatedAt);
+internal sealed record GuildLogArgument(string Value, bool IsLocaleKey = false);
+internal sealed record GuildLogEntry(long Sequence, string Key, string Player, long CreatedAt,
+    GuildLogArgument[]? Arguments = null);
 
 internal sealed class GuildRecord
 {
