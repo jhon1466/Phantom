@@ -1,6 +1,5 @@
 using Phantom.Server.Data;
 using Phantom.Server.Database;
-using Phantom.Server.Services;
 using Phantom.Server.Utils;
 
 namespace Phantom.Server.LobbyServer.LobbyUser;
@@ -19,7 +18,8 @@ public class GetUser : LobbyMessage
 
 
         response.User = LobbyHandler.CreateNetUserDataFromUser(user);
-        response.Gsn = GuildService.FindMembership(user.ID)?.Number ?? 0;
+        // A nonzero Gsn makes the client initialize Union Raid before opening
+        // the lobby. Keep that initialization disabled until the raid is supported.
         response.ResetHour = JsonDb.Instance.ResetHourUtcTime;
         response.OutpostBattleTime = new NetOutpostBattleTime() { MaxBattleTime = 864000000000, MaxOverBattleTime = 12096000000000, BattleTime = battleTimeMs };
         response.OutpostBattleLevel = user.OutpostBattleLevel;
