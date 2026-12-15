@@ -28,6 +28,10 @@ internal static partial class GuildService
     public static GuildDetails? FindMembership(ulong userId) => Read(guilds =>
         guilds.Find(guild => guild.Members.ContainsKey(userId))?.Details(false));
 
+    public static Dictionary<ulong, string> MemberNames() => Read(guilds => guilds
+        .SelectMany(guild => guild.Members.Keys.Select(id => (id, guild.Name)))
+        .ToDictionary(entry => entry.id, entry => entry.Name));
+
     public static GuildDetails? FindByNumber(long number) => number <= 0 ? null : Read(guilds =>
         ByNumber(guilds, number)?.Details(false));
 
@@ -47,10 +51,12 @@ internal static partial class GuildService
             if (guilds.Any(guild => string.Equals(guild.Name, name, StringComparison.OrdinalIgnoreCase)))
                 return Fail<GuildDetails>(409, "name_taken");
 
-            var numbers = guilds.Select(guild => guild.Number).ToHashSet();
+            var numbers = UsedUnionNumbers(db, guilds);
             int number = AvailableUnionNumber(numbers);
             if (number == 0)
                 return Fail<GuildDetails>(409, "union_id_capacity");
+            numbers.Add(number);
+            SaveUsedUnionNumbers(db, numbers);
 
             var guild = new GuildRecord { Id = Guid.NewGuid(), Number = number, Name = name, Admission = admission, Emblem = emblem, Locale = locale };
             guilds.Add(guild);
@@ -237,6 +243,28 @@ internal static partial class GuildService
         Enumerable.Range(FirstUnionNumber, LastUnionNumber - FirstUnionNumber + 1)
             .FirstOrDefault(number => !taken.Contains(number));
 
+    private const string UsedNumbersKey = "guilds.used-numbers";
+
+    private static HashSet<int> UsedUnionNumbers(GameContext db, List<GuildRecord> guilds)
+    {
+        var row = db.ServerState.Find(UsedNumbersKey);
+        var used = row is null ? new HashSet<int>() : JsonSerializer.Deserialize<HashSet<int>>(row.Value) ?? [];
+        used.UnionWith(guilds.Where(guild => guild.Number > 0).Select(guild => guild.Number));
+        return used;
+    }
+
+    private static void SaveUsedUnionNumbers(GameContext db, HashSet<int> numbers)
+    {
+        var row = db.ServerState.Find(UsedNumbersKey);
+        if (row is null)
+        {
+            row = new() { Key = UsedNumbersKey };
+            db.ServerState.Add(row);
+        }
+        row.Value = JsonSerializer.Serialize(numbers);
+        row.UpdatedAt = DateTime.UtcNow;
+    }
+
     private static List<GuildRecord> LoadAndMigrate(GameContext db)
     {
         var row = db.ServerState.Find(StateKey);
@@ -244,7 +272,7 @@ internal static partial class GuildService
         if (row is null || guilds.All(guild => guild.Number != 0))
             return guilds;
 
-        var numbers = guilds.Select(guild => guild.Number).ToHashSet();
+        var numbers = UsedUnionNumbers(db, guilds);
         foreach (var guild in guilds.Where(guild => guild.Number == 0).OrderBy(guild => guild.Id))
         {
             int number = AvailableUnionNumber(numbers);
@@ -256,6 +284,7 @@ internal static partial class GuildService
 
         row.Value = JsonSerializer.Serialize(guilds);
         row.UpdatedAt = DateTime.UtcNow;
+        SaveUsedUnionNumbers(db, numbers);
         db.SaveChanges();
         return guilds;
     }

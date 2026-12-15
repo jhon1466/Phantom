@@ -1,5 +1,6 @@
 using Phantom.Server.Database;
 using Phantom.Server.Services;
+using Phantom.Server.Utils;
 
 namespace Phantom.Server.LobbyServer.Guild;
 
@@ -61,6 +62,7 @@ public class ListGuildApplications : LobbyMessage
                     Usn = (long)application.UserId,
                     Nickname = account.Nickname,
                     Lv = user.userPointData.UserLevel,
+                    TeamCombat = NetUtils.GetDisplayedTeam(user).TeamCombat,
                     Server = 1001,
                     Icon = user.ProfileIconId,
                     IconPrism = user.ProfileIconIsPrism,

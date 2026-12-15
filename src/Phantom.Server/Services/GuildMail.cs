@@ -21,6 +21,7 @@ internal static partial class GuildService
             if (ManagementError(guild, actor) is { } error)
                 return Fail<DateTime>(403, error);
             var member = guild!.Members[actor];
+            string senderName = db.Users.Find(actor)?.Nickname ?? "";
             var now = DateTime.UtcNow;
             if (member.MailSentAt is { } previous && now - previous < MailCooldown)
                 return new(409, previous, "cooldown");
@@ -41,12 +42,12 @@ internal static partial class GuildService
                 {
                     Msn = mailId,
                     Sender = 99,
-                    Nickname = guild.Name,
+                    Nickname = senderName,
                     Title = new() { IsPlain = true, Str = title },
                     Text = new() { IsPlain = true, Str = content },
                     CreatedAt = now.Ticks,
                     State = 1,
-                    Type = 1,
+                    Type = member.Role == GuildRole.Leader ? 8 : 9,
                     Period = 30
                 }));
             }
