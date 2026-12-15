@@ -23,11 +23,14 @@ internal static class GuildService
         return guild is null ? Fail<GuildDetails>(404, "guild_not_found") : Ok(guild.Details(CanModerate(guild, viewer)));
     });
 
-    public static GuildResult<GuildDetails> Create(ulong actor, string? name, GuildAdmission admission) =>
+    public static GuildResult<GuildDetails> Create(ulong actor, string? name, GuildAdmission admission,
+        int emblem = 0, string locale = "") =>
         Change<GuildDetails>((db, guilds) =>
         {
             name = name?.Trim();
             if (name is null || name.Length is < 3 or > 40 || name.Any(char.IsControl) || !Enum.IsDefined(admission))
+                return Fail<GuildDetails>(400, "invalid_guild_settings");
+            if (emblem < 0 || locale.Length > 32 || locale.Any(char.IsControl))
                 return Fail<GuildDetails>(400, "invalid_guild_settings");
             if (!db.Users.Any(user => user.ID == actor))
                 return Fail<GuildDetails>(404, "user_not_found");
@@ -36,7 +39,15 @@ internal static class GuildService
             if (guilds.Any(guild => string.Equals(guild.Name, name, StringComparison.OrdinalIgnoreCase)))
                 return Fail<GuildDetails>(409, "name_taken");
 
-            var guild = new GuildRecord { Id = Guid.NewGuid(), Name = name, Admission = admission };
+            var numbers = guilds.Select(guild => GuildRecord.GetNumber(guild.Id)).ToHashSet();
+            numbers.Add(0);
+            Guid id;
+            do
+            {
+                id = Guid.NewGuid();
+            } while (numbers.Contains(GuildRecord.GetNumber(id)));
+
+            var guild = new GuildRecord { Id = id, Name = name, Admission = admission, Emblem = emblem, Locale = locale };
             guilds.Add(guild);
             AddMember(guilds, guild, actor, GuildRole.Leader);
             return new(201, guild.Details(true));
