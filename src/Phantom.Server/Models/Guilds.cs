@@ -47,7 +47,8 @@ internal sealed class GuildRecord
     {
         var today = User.GetDailyMissionDay(DateTime.UtcNow);
         var daily = ActivityByDay.GetValueOrDefault(today);
-        var recent = ActivityByDay.Where(day => day.Key >= today.AddDays(-6) && day.Key <= today)
+        var weekStart = User.GetDailyMissionDay(User.GetWeeklyMissionResetTime(DateTime.UtcNow));
+        var recent = ActivityByDay.Where(day => day.Key >= weekStart && day.Key <= today)
             .Select(day => day.Value).ToArray();
         var members = Members.Values.OrderByDescending(member => member.Role)
             .ThenBy(member => member.JoinedAt)

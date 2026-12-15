@@ -46,7 +46,7 @@ internal static partial class GuildService
                     Title = new() { IsPlain = true, Str = title },
                     Text = new() { IsPlain = true, Str = content },
                     CreatedAt = now.Ticks,
-                    State = 1,
+                    State = 0,
                     Type = member.Role == GuildRole.Leader ? 8 : 9,
                     Period = 30
                 }));
