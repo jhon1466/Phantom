@@ -36,6 +36,9 @@ public class GameData
     [LoadRecord("UnionRaidRankingTierTable.json", "Id")]
     public readonly Dictionary<int, UnionRaidRankingTierRecord> UnionRaidRankingTierTable = [];
 
+    [LoadRecord("GuildTable.json", "Grade")]
+    public readonly Dictionary<int, GuildRecord> GuildTable = [];
+
     //ArchiveEvent
     [LoadRecord("ArchiveEventDungeonTable.json", "Id")]
     public readonly Dictionary<int, ArchiveEventDungeonRecord> ArchiveEventDungeonreRecordRaws = [];

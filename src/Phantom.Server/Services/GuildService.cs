@@ -7,7 +7,6 @@ namespace Phantom.Server.Services;
 internal static partial class GuildService
 {
     private const string StateKey = "guilds";
-    private const int MemberLimit = 30;
     private const int ApplicationLimit = 30;
     private const int FirstUnionNumber = 1000;
     private const int LastUnionNumber = 9999;
@@ -74,7 +73,7 @@ internal static partial class GuildService
             return Fail<string>(403, "admission_closed");
         if (guild.JoinLevel > 0 && GetLevel(actor) < guild.JoinLevel)
             return Fail<string>(403, "invalid_level");
-        if (guild.Members.Count >= MemberLimit)
+        if (guild.Members.Count >= guild.Progression().MemberLimit)
             return Fail<string>(409, "guild_full");
         if (guild.Admission == GuildAdmission.Open)
         {
@@ -107,7 +106,7 @@ internal static partial class GuildService
             }
             if (guild.Admission == GuildAdmission.Closed)
                 return Fail<string>(403, "admission_closed");
-            if (guild.Members.Count >= MemberLimit)
+            if (guild.Members.Count >= guild.Progression().MemberLimit)
                 return Fail<string>(409, "guild_full");
             if (HasGuild(guilds, applicant))
                 return Fail<string>(409, "already_in_guild");

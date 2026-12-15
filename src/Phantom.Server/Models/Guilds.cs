@@ -16,7 +16,7 @@ public sealed record GuildMember(ulong UserId, GuildRole Role, DateTimeOffset Jo
 public sealed record GuildApplication(ulong UserId, DateTimeOffset RequestedAt);
 public sealed record GuildDetails(GuildSummary Guild, GuildMember[] Members, GuildApplication[] Applications,
     long Number, int Emblem, string Locale, string Notice, string Description, int JoinLevel,
-    int ActivityTotal, int ActivityDaily, int ActivityRecent);
+    int ActivityTotal, int ActivityDaily, int ActivityRecent, int Grade, int Experience, int MemberLimit);
 
 internal sealed record GuildChatMessage(string Id, ulong Sender, string Text, long CreatedAt, bool Deleted = false);
 internal sealed record GuildLogEntry(long Sequence, string Key, string Player, long CreatedAt);
@@ -43,8 +43,25 @@ internal sealed class GuildRecord
 
     public long LegacyNumber => BinaryPrimitives.ReadInt64LittleEndian(Id.ToByteArray()) & long.MaxValue;
 
+    public (int Grade, int Experience, int MemberLimit) Progression()
+    {
+        var levels = Data.GameData.Instance?.GuildTable;
+        if (levels is null || !levels.TryGetValue(1, out var level))
+            return (1, Math.Max(0, ActivityTotal), 20);
+
+        int experience = Math.Max(0, ActivityTotal);
+        while (level.Exp > 0 && experience >= level.Exp &&
+               levels.TryGetValue(level.Grade + 1, out var next))
+        {
+            experience -= level.Exp;
+            level = next;
+        }
+        return (level.Grade, experience, level.MaxMemberCount);
+    }
+
     public GuildDetails Details(bool includeApplications)
     {
+        var progression = Progression();
         var today = User.GetDailyMissionDay(DateTime.UtcNow);
         var daily = ActivityByDay.GetValueOrDefault(today);
         var weekStart = User.GetDailyMissionDay(User.GetWeeklyMissionResetTime(DateTime.UtcNow));
@@ -60,7 +77,8 @@ internal sealed class GuildRecord
         return new(Summary(), members,
             includeApplications ? Applications.Values.OrderBy(request => request.RequestedAt).ToArray() : [],
             Number, Emblem, Locale, Notice, Description, JoinLevel, ActivityTotal,
-            daily?.Values.Sum() ?? 0, recent.Sum(day => day.Values.Sum()));
+            daily?.Values.Sum() ?? 0, recent.Sum(day => day.Values.Sum()),
+            progression.Grade, progression.Experience, progression.MemberLimit);
     }
 }
 

@@ -152,7 +152,7 @@ internal static partial class GuildService
 
         foreach (var request in guild.Applications.Values.OrderBy(x => x.RequestedAt).ToArray())
         {
-            if (guild.Members.Count == MemberLimit)
+            if (guild.Members.Count >= guild.Progression().MemberLimit)
                 break;
             if (!HasGuild(guilds, request.UserId) && GetLevel(request.UserId) >= guild.JoinLevel &&
                 db.Users.Any(account => account.ID == request.UserId))
