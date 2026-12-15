@@ -45,6 +45,7 @@ internal static class GuildResponse
                 IconPrism = player.ProfileIconIsPrism,
                 Frame = player.ProfileFrame,
                 UserTitleId = player.TitleId,
+                SendMailAt = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTime(DateTime.UnixEpoch),
                 LastActionAt = player.LastLogin.Ticks
             };
         }
