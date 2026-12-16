@@ -23,7 +23,7 @@ public class EventLoginGet : LobbyMessage
             lock (user)
             {
                 var (state, changed) = LoginStamps.UpdateAttendance(user, req.EventId, stamps, DateTime.UtcNow);
-                response.LastAttendance.Day = state.LastDay;
+                response.LastAttendance.Day = LoginStamps.GetAvailableDay(user, state, stamps);
                 response.LastAttendance.AttendanceDate = state.LastDate;
 
                 foreach (var stamp in stamps)

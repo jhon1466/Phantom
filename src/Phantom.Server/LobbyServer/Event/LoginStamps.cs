@@ -35,9 +35,7 @@ internal static class LoginStamps
         bool newResetDay = !hasAttendance ||
             User.GetDailyMissionDay(new DateTime(state.LastDate, DateTimeKind.Utc)) < User.GetDailyMissionDay(now);
 
-        if (user.CompleteLoginStampAttendance)
-            nextDay = stamps[^1].Key;
-        else if (newResetDay && (hasAttendance || previousDay == 0))
+        if (newResetDay && (hasAttendance || previousDay == 0))
             nextDay = stamps.FirstOrDefault(day => day.Key > previousDay)?.Key ?? previousDay;
 
         if (!newResetDay && nextDay == state.LastDay)
@@ -48,6 +46,9 @@ internal static class LoginStamps
         return (state, true);
     }
 
+    internal static int GetAvailableDay(User user, LoginEventData state, IGrouping<int, LoginEventRecord>[] stamps) =>
+        user.CompleteLoginStampAttendance ? stamps[^1].Key : state.LastDay;
+
     internal static NetRewardData Claim(User user, int eventId, int? requestedDay = null)
     {
         var stamps = GetDays(eventId);
@@ -57,8 +58,9 @@ internal static class LoginStamps
         lock (user)
         {
             var (state, changed) = UpdateAttendance(user, eventId, stamps, DateTime.UtcNow);
+            int availableDay = GetAvailableDay(user, state, stamps);
             var claimable = stamps
-                .Where(day => day.Key <= state.LastDay && !state.Days.Contains(day.Key))
+                .Where(day => day.Key <= availableDay && !state.Days.Contains(day.Key))
                 .Where(day => requestedDay == null || day.Key == requestedDay)
                 .ToArray();
 
@@ -78,6 +80,7 @@ internal static class LoginStamps
                 });
 
                 state.Days.AddRange(claimable.Select(day => day.Key));
+                state.LastDay = Math.Max(state.LastDay, claimable[^1].Key);
                 changed = true;
             }
 
