@@ -924,12 +924,24 @@ public class DDRStatisticsData
 
 public class RebuildEdenData
 {
+    public int LastEntryRecordedDay { get; set; } = -1;
+    public Dictionary<string, EdenBuildingActionState> Buildings { get; set; } = [];
+    public HashSet<int> HiredUnits { get; set; } = [];
+    public HashSet<string> DispatchPackets { get; set; } = [];
+    public HashSet<int> OneTimeDispatches { get; set; } = [];
     public int LastDay { get; set; }
     public long LastUpdatedAt { get; set; }
     public Dictionary<int, RebuildEdenMissionData> MissionDatas { get; set; } = [];
     public Dictionary<int, int> DailyMissions { get; set; } = [];
     public EdenData Data { get; set; } = new();
     public Google.Protobuf.WellKnownTypes.Timestamp? FirstEnteredAt { get; set; }
+}
+
+public class EdenBuildingActionState
+{
+    public int BuildingId { get; set; }
+    public int Level { get; set; } = 1;
+    public int UnitId { get; set; }
 }
 
 public class EdenData
@@ -942,6 +954,7 @@ public class EdenData
 
 public class RebuildEdenMissionData
 {
+    public int VerifiedProgress { get; set; }
     public int MissionId { get; set; }
     public int Progress { get; set; }
     public bool IsReceived { get; set; }

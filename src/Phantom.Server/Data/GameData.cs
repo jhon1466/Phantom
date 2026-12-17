@@ -532,6 +532,12 @@ public class GameData
 
 
     //Rebuild Eden
+    [LoadRecord("EventRebuildEdenBuildSetupTable.json", "Id")]
+    public readonly Dictionary<int, EventRebuildEdenBuildSetupRecord_Raw> EventRebuildEdenBuildSetupTable = [];
+    [LoadRecord("EventRebuildEdenUnitTable.json", "Id")]
+    public readonly Dictionary<int, EventRebuildEdenUnitRecord_Raw> EventRebuildEdenUnitTable = [];
+    [LoadRecord("EventRebuildEdenDispatchTable.json", "Id")]
+    public readonly Dictionary<int, EventRebuildEdenDispatchRecord_Raw> EventRebuildEdenDispatchTable = [];
     [LoadRecord("EventRebuildEdenManagerTable.json", "Id")]
     public readonly Dictionary<int, EventRebuildEdenManagerRecord_Raw> EventRebuildEdenManagerTable = [];
     [LoadRecord("EventRebuildEdenMissionTable.json", "Id")]
