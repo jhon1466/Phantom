@@ -13,6 +13,7 @@ public class User
 {
     private const int BaseDailyCounselCount = 3;
     public Dictionary<int, LycorisState> LycorisEvents { get; set; } = [];
+    public Dictionary<int, MpdEventState> MpdEvents { get; set; } = [];
 
     // User info
     [Obsolete]

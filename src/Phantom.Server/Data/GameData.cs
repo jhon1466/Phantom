@@ -640,6 +640,22 @@ public class GameData
     public readonly Dictionary<int, SideStoryRecommendationRecord_Raw> SideStoryRecommendationTable = [];
     [LoadRecord("EventFieldNoticePopupTable.json", "Id")]
     public readonly Dictionary<int, EventFieldNoticePopupRecord_Raw> EventFieldNoticePopupTable = [];
+    // Mecha Patrol Drift
+    [LoadRecord("EventMPDManagerTable.json", "Id")]
+    public readonly Dictionary<int, EventMPDManagerRecord> EventMPDManagerTable = [];
+    [LoadRecord("EventMPDConfigTable.json", "Id")]
+    public readonly Dictionary<string, EventMPDConfigRecord> EventMPDConfigTable = [];
+    [LoadRecord("EventMPDMissionTable.json", "Id")]
+    public readonly Dictionary<int, EventMPDMissionRecord> EventMPDMissionTable = [];
+    [LoadRecord("EventMPDSkillTable.json", "Id")]
+    public readonly Dictionary<int, EventMPDSkillRecord> EventMPDSkillTable = [];
+    [LoadRecord("EventMPDCutsceneTable.json", "Id")]
+    public readonly Dictionary<int, EventMPDCutsceneRecord> EventMPDCutsceneTable = [];
+    [LoadRecord("EventMPDItemTable.json", "Id")]
+    public readonly Dictionary<int, EventMPDItemRecord> EventMPDItemTable = [];
+    [LoadRecord("EventMPDCharacterTable.json", "Id")]
+    public readonly Dictionary<int, EventMPDCharacterRecord> EventMPDCharacterTable = [];
+
     // Event Dungeon data Table
     [LoadRecord("EventDungeonTable.json", "Id")]
     public readonly Dictionary<int, EventDungeonRecord> EventDungeonTable = [];
