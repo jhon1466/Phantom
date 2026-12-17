@@ -165,6 +165,22 @@ internal static class InAppPurchaseHelper
     public static NetRewardData ClaimFreePackage(User user, ReqGetFreePackage request)
     {
         var data = GameData.Instance;
+        if (request.ProductType == (int)ProductType.EventInAppShop)
+        {
+            if (!data.EventInAppShopProductTable.TryGetValue(request.PackageShopTid, out var offer) ||
+                !offer.IsFree)
+                return EmptyReward();
+
+            lock (user)
+            {
+                var reward = new NetRewardData { PassPoint = new NetPassPointData() };
+                if (!GrantEventShopOffer(user, offer, DateTime.UtcNow, ref reward))
+                    return EmptyReward();
+                JsonDb.Save();
+                return reward;
+            }
+        }
+
         if (request.ProductType != (int)ProductType.PackageShop ||
             !data.PackageListTable.TryGetValue(request.PackageListTid, out var list) ||
             (request.PackageShopTid != list.ProductId && request.PackageShopTid != list.PackageShopId) ||
@@ -214,6 +230,11 @@ internal static class InAppPurchaseHelper
             offer.IsFree || offer.MidasProductId != midas.Id)
             return false;
 
+        return GrantEventShopOffer(user, offer, now, ref reward);
+    }
+
+    private static bool GrantEventShopOffer(User user, EventInAppShopProductRecord offer, DateTime now, ref NetRewardData reward)
+    {
         var periodStart = GetPeriodStart(offer.BuyLimitType, now);
         int count = GetPurchaseCount(user.EventShopPurchases.GetValueOrDefault(offer.Id), periodStart);
         if ((offer.BuyLimitType != ShopBuyLimitType.None && count >= offer.BuyLimitCount) ||
