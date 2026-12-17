@@ -57,7 +57,9 @@ internal static class BoxGacha
                 .Where(x => rewards.Any(r => r.Order == x.Order)).ToList();
             if (price == null || probabilities.Count == 0 || price.ItemCount < 0)
                 return response;
-            var item = user.Items.FirstOrDefault(x => x.ItemType == price.ItemId);
+            var ticketStacks = user.Items
+                .Where(x => x.ItemType == price.ItemId && x.Count > 0)
+                .OrderByDescending(x => x.Count).ToList();
             var freeTicket = box.FreeTicketItemId > 0
                 ? user.Items.FirstOrDefault(x => x.ItemType == box.FreeTicketItemId) : null;
             int freeCost = Math.Min(price.ItemCount, Math.Max(0, freeTicket?.Count ?? 0));
@@ -65,7 +67,7 @@ internal static class BoxGacha
             bool currency = price.ItemType == RewardType.Currency;
             if (paidCost > 0 && (currency
                 ? user.GetCurrencyVal((CurrencyType)price.ItemId) < paidCost
-                : item == null || item.Count < paidCost))
+                : ticketStacks.Sum(x => (long)x.Count) < paidCost + (freeTicket?.ItemType == price.ItemId ? freeCost : 0)))
                 return response;
             long total = probabilities.Sum(x => (long)x.Rate);
             long roll = RandomNumberGenerator.GetInt32(0, checked((int)total));
@@ -77,13 +79,6 @@ internal static class BoxGacha
                 if (roll < 0) break;
             }
             var reward = rewards.Single(x => x.Order == selected.Order);
-            if (paidCost > 0)
-            {
-                if (currency)
-                    user.SubtractCurrency((CurrencyType)price.ItemId, paidCost);
-                else
-                    user.RemoveItemBySerialNumber(item!.Isn, paidCost);
-            }
             if (freeCost > 0)
             {
                 user.RemoveItemBySerialNumber(freeTicket!.Isn, freeCost);
@@ -93,12 +88,32 @@ internal static class BoxGacha
                 };
             }
             var responseReward = new NetRewardData();
+            if (paidCost > 0 && currency)
+                user.SubtractCurrency((CurrencyType)price.ItemId, paidCost);
+            else if (paidCost > 0)
+            {
+                int remainingCost = paidCost;
+                foreach (var stack in ticketStacks)
+                {
+                    int spent = Math.Min(remainingCost, stack.Count);
+                    if (spent == 0)
+                        continue;
+                    user.RemoveItemBySerialNumber(stack.Isn, spent);
+                    var updated = NetUtils.ToNet(stack);
+                    if (response.Ticket == null)
+                        response.Ticket = updated;
+                    else
+                        responseReward.UserItems.Add(updated);
+                    remainingCost -= spent;
+                    if (remainingCost == 0)
+                        break;
+                }
+            }
             RewardUtils.AddSingleObject(user, ref responseReward, reward.ItemId, reward.ItemType, reward.ItemCount);
             state.BoxRewardOrders.Add(reward.Order);
             response.Reward = responseReward;
             response.RewardOrders.AddRange(state.BoxRewardOrders);
-            if (item != null)
-                response.Ticket = NetUtils.ToNet(item);
+
             JsonDb.Save();
             return response;
         }
