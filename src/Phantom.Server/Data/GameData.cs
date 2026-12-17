@@ -1,4 +1,4 @@
-﻿using Phantom.Server.Utils;
+using Phantom.Server.Utils;
 using ICSharpCode.SharpZipLib.Zip;
 using MemoryPack;
 using Newtonsoft.Json;
@@ -594,6 +594,9 @@ public class GameData
     public readonly Dictionary<int, ContentsShopProductRecord> ContentsShopProductTable = [];
     [LoadRecord("ShopDiscountProbTable.json", "Id")]
     public readonly Dictionary<int, ShopDiscountProbRecord> ShopDiscountProbTable = [];
+
+    [LoadRecord("EventInAppShopProductTable.json", "Id")]
+    public readonly Dictionary<int, EventInAppShopProductRecord> EventInAppShopProductTable = [];
 
     [LoadRecord("EventBoxGachaTable.json", "Id")]
     public readonly Dictionary<int, EventBoxGachaRecord> EventBoxGachaTable = [];

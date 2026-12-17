@@ -1,4 +1,4 @@
-﻿using Phantom.Server.Data;
+using Phantom.Server.Data;
 using Phantom.Server.Database;
 using Phantom.Server.Utils;
 
@@ -179,6 +179,8 @@ public class User
     public List<int> UnlockedArchiveEventQuestIds { get; set; } = [];
 
     public Dictionary<int, NormalShopState> NormalShopStates { get; set; } = []; // key: shop category    
+    public Dictionary<int, CashShopPackagePurchase> EventShopPurchases { get; set; } = [];
+
     public Dictionary<int, CashShopPackagePurchase> CashShopPackagePurchases { get; set; } = [];
     public Dictionary<int, CashShopSubscription> CashShopSubscriptions { get; set; } = [];
     public Dictionary<string, CashShopReceipt> CashShopReceipts { get; set; } = [];
