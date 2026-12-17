@@ -1,0 +1,102 @@
+using Phantom.Server.Data;
+using Phantom.Server.Database;
+using Phantom.Server.Utils;
+using System.Security.Cryptography;
+
+namespace Phantom.Server.LobbyServer.Event;
+
+internal static class BoxGacha
+{
+    internal static ResGetEventBoxGacha Get(User user, int eventId)
+    {
+        lock (user)
+        {
+            var response = new ResGetEventBoxGacha();
+            if (!GameData.Instance.EventBoxGachaTable.Values.Any(x => x.EventId == eventId))
+                return response;
+            var state = State(user, eventId);
+            response.GachaCount = state.BoxRewardOrders.Count;
+            response.RewardOrders.AddRange(state.BoxRewardOrders);
+            return response;
+        }
+    }
+
+    private static EventData State(User user, int eventId)
+    {
+        if (!user.EventInfo.TryGetValue(eventId, out var state))
+            user.EventInfo[eventId] = state = new EventData();
+        return state;
+    }
+
+    internal static ResExecuteEventBoxGacha Execute(User user, int eventId, int currentCount)
+    {
+        lock (user)
+        {
+            var data = GameData.Instance;
+            var response = new ResExecuteEventBoxGacha { Reward = new NetRewardData() };
+            var box = data.EventBoxGachaTable.Values.FirstOrDefault(x => x.EventId == eventId);
+            if (box == null)
+                return response;
+            var state = State(user, eventId);
+            // CurrentCount is the draw sequence, so replaying it cannot consume another ticket.
+            if (currentCount != state.BoxRewardOrders.Count + 1)
+            {
+                response.RewardOrders.AddRange(state.BoxRewardOrders);
+                return response;
+            }
+            var rewards = data.EventBoxGachaRewardTable.Values
+                .Where(x => x.Group == box.GachaRewardGroup && !state.BoxRewardOrders.Contains(x.Order)).ToList();
+            var price = data.EventBoxGachaPriceTable.Values
+                .FirstOrDefault(x => x.Group == box.PriceGroup && x.Count == currentCount);
+            var probabilities = data.EventBoxGachaProbTable.Values
+                .Where(x => x.Group == box.ProbGroup && x.Count == currentCount && x.Rate > 0)
+                .Where(x => rewards.Any(r => r.Order == x.Order)).ToList();
+            if (price == null || probabilities.Count == 0 || price.ItemCount < 0)
+                return response;
+            var item = user.Items.FirstOrDefault(x => x.ItemType == price.ItemId);
+            var freeTicket = box.FreeTicketItemId > 0
+                ? user.Items.FirstOrDefault(x => x.ItemType == box.FreeTicketItemId) : null;
+            int freeCost = Math.Min(price.ItemCount, Math.Max(0, freeTicket?.Count ?? 0));
+            int paidCost = price.ItemCount - freeCost;
+            bool currency = price.ItemType == RewardType.Currency;
+            if (paidCost > 0 && (currency
+                ? user.GetCurrencyVal((CurrencyType)price.ItemId) < paidCost
+                : item == null || item.Count < paidCost))
+                return response;
+            long total = probabilities.Sum(x => (long)x.Rate);
+            long roll = RandomNumberGenerator.GetInt32(0, checked((int)total));
+            var selected = probabilities[0];
+            foreach (var probability in probabilities)
+            {
+                selected = probability;
+                roll -= probability.Rate;
+                if (roll < 0) break;
+            }
+            var reward = rewards.Single(x => x.Order == selected.Order);
+            if (paidCost > 0)
+            {
+                if (currency)
+                    user.SubtractCurrency((CurrencyType)price.ItemId, paidCost);
+                else
+                    user.RemoveItemBySerialNumber(item!.Isn, paidCost);
+            }
+            if (freeCost > 0)
+            {
+                user.RemoveItemBySerialNumber(freeTicket!.Isn, freeCost);
+                response.FreeTicket = new NetUserRedeemData
+                {
+                    RedeemId = freeTicket.Isn, Tid = freeTicket.ItemType, Count = freeTicket.Count
+                };
+            }
+            var responseReward = new NetRewardData();
+            RewardUtils.AddSingleObject(user, ref responseReward, reward.ItemId, reward.ItemType, reward.ItemCount);
+            state.BoxRewardOrders.Add(reward.Order);
+            response.Reward = responseReward;
+            response.RewardOrders.AddRange(state.BoxRewardOrders);
+            if (item != null)
+                response.Ticket = NetUtils.ToNet(item);
+            JsonDb.Save();
+            return response;
+        }
+    }
+}

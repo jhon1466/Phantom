@@ -595,6 +595,51 @@ public class GameData
     [LoadRecord("ShopDiscountProbTable.json", "Id")]
     public readonly Dictionary<int, ShopDiscountProbRecord> ShopDiscountProbTable = [];
 
+    [LoadRecord("EventBoxGachaTable.json", "Id")]
+    public readonly Dictionary<int, EventBoxGachaRecord> EventBoxGachaTable = [];
+
+    [LoadRecord("EventBoxGachaRewardTable.json", "Id")]
+    public readonly Dictionary<int, EventBoxGachaRewardRecord> EventBoxGachaRewardTable = [];
+
+    [LoadRecord("EventBoxGachaPriceTable.json", "Id")]
+    public readonly Dictionary<int, EventBoxGachaPriceRecord> EventBoxGachaPriceTable = [];
+
+    [LoadRecord("EventBoxGachaProbTable.json", "Id")]
+    public readonly Dictionary<int, EventBoxGachaProbRecord> EventBoxGachaProbTable = [];
+
+    [LoadRecord("EventAZXAppleGameManagerTable.json", "Id")]
+    public readonly Dictionary<int, EventAZXAppleGameManagerRecord_Raw> EventAZXAppleGameManagerTable = [];
+
+    [LoadRecord("EventLycorisMiniGameManagerTable.json", "Id")]
+    public readonly Dictionary<int, EventLycorisMiniGameManagerRecord_Raw> EventLycorisMiniGameManagerTable = [];
+    [LoadRecord("EventLycorisMiniGameMissionTable.json", "Id")]
+    public readonly Dictionary<int, EventLycorisMiniGameMissionRecord_Raw> EventLycorisMiniGameMissionTable = [];
+    [LoadRecord("EventLycorisMiniGameTaskTable.json", "Id")]
+    public readonly Dictionary<int, EventLycorisMiniGameTaskRecord_Raw> EventLycorisMiniGameTaskTable = [];
+    [LoadRecord("EventLycorisMiniGameDevelopTable.json", "Id")]
+    public readonly Dictionary<int, EventLycorisMiniGameDevelopRecord_Raw> EventLycorisMiniGameDevelopTable = [];
+    [LoadRecord("EventLycorisMiniGameDifficultyTable.json", "Id")]
+    public readonly Dictionary<int, EventLycorisMiniGameDifficultyRecord_Raw> EventLycorisMiniGameDifficultyTable = [];
+    [LoadRecord("EventLycorisMiniGame3StarTable.json", "Id")]
+    public readonly Dictionary<int, EventLycorisMiniGame3StarRecord_Raw> EventLycorisMiniGame3StarTable = [];
+    [LoadRecord("ScenarioChoiceManagerTable.json", "Id")]
+    public readonly Dictionary<int, ScenarioChoiceManagerRecord_Raw> ScenarioChoiceManagerTable = [];
+    [LoadRecord("ScenarioChoiceFlowTable.json", "Id")]
+    public readonly Dictionary<int, ScenarioChoiceFlowRecord_Raw> ScenarioChoiceFlowTable = [];
+    [LoadRecord("ScenarioChoiceAlbumTable.json", "Id")]
+    public readonly Dictionary<int, ScenarioChoiceAlbumRecord_Raw> ScenarioChoiceAlbumTable = [];
+    [LoadRecord("ScenarioChoiceProgressRewardTable.json", "Id")]
+    public readonly Dictionary<int, ScenarioChoiceProgressRewardRecord_Raw> ScenarioChoiceProgressRewardTable = [];
+    [LoadRecord("ScenarioChoiceItemRequireTable.json", "Id")]
+    public readonly Dictionary<int, ScenarioChoiceItemRequireRecord_Raw> ScenarioChoiceItemRequireTable = [];
+    [LoadRecord("ScenarioChoiceItemUnlockTable.json", "Id")]
+    public readonly Dictionary<int, ScenarioChoiceItemUnlockRecord_Raw> ScenarioChoiceItemUnlockTable = [];
+    [LoadRecord("EventScenarioDialogTable.json", "Id")]
+    public readonly Dictionary<string, EventScenarioDialogRecord> EventScenarioDialogTable = [];
+    [LoadRecord("SideStoryRecommendationTable.json", "Id")]
+    public readonly Dictionary<int, SideStoryRecommendationRecord_Raw> SideStoryRecommendationTable = [];
+    [LoadRecord("EventFieldNoticePopupTable.json", "Id")]
+    public readonly Dictionary<int, EventFieldNoticePopupRecord_Raw> EventFieldNoticePopupTable = [];
     // Event Dungeon data Table
     [LoadRecord("EventDungeonTable.json", "Id")]
     public readonly Dictionary<int, EventDungeonRecord> EventDungeonTable = [];

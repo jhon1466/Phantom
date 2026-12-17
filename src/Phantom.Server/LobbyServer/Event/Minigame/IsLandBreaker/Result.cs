@@ -13,70 +13,85 @@ public class Result : LobbyMessage
         ReqMiniGameIslandBreakerResult req = await ReadData<ReqMiniGameIslandBreakerResult>();
         User user = GetUser();
         ResMiniGameIslandBreakerResult response = new();
-        NetRewardData ret = new();
-
-        var manage = GameData.Instance.EventIslandBreakerManagerTable.Values
-            .Where(x => x.MinigameType == MiniGameSystemType.Normal).FirstOrDefault();
-        if (user.IsLandBreakerDatas.TryGetValue(req.IslandBreakerId, out var isLandData))
+        lock (user)
         {
-            isLandData.CharacterStatistics[req.CharacterId].CumulativeScore += req.Score;
-            isLandData.CharacterStatistics[req.CharacterId].PlayCount += 1;
-            isLandData.CumulativePlayScore += req.Score;
-            isLandData.DailyScore.Score += req.Score;
+            NetRewardData ret = new();
 
-            if (isLandData.DailyScore.IsDailyRewarded==false)
+            var manage = GameData.Instance.EventIslandBreakerManagerTable.Values
+                .Where(x => x.MinigameType == MiniGameSystemType.Normal).FirstOrDefault();
+            if (user.IsLandBreakerDatas.TryGetValue(req.IslandBreakerId, out var isLandData) &&
+                isLandData.LastResultKey != Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Google.Protobuf.MessageExtensions.ToByteArray(req))))
             {
-                ret = RewardUtils.RegisterRewardsForUser(user, manage.DailyRewardId);
-                response.DailyReward = ret;
-                isLandData.DailyScore.IsDailyRewarded = true;
+                if (req.Score < 0 || req.Wave < 0 || req.SummonBallCount < 0 ||
+                    !isLandData.CharacterStatistics.ContainsKey(req.CharacterId))
+                {
+                    throw new InvalidOperationException("Invalid Island Breaker result.");
+                }
+                if (isLandData.ActiveDate != user.GetDateDay())
+                {
+                    isLandData.ActiveDate = user.GetDateDay();
+                    isLandData.DailyScore = new MiniGameIslandBreakerDailyScore();
+                }
+                isLandData.CharacterStatistics[req.CharacterId].CumulativeScore += req.Score;
+                isLandData.CharacterStatistics[req.CharacterId].PlayCount += 1;
+                isLandData.CumulativePlayScore += req.Score;
+                isLandData.DailyScore.Score += req.Score;
+
+                if (isLandData.DailyScore.IsDailyRewarded==false)
+                {
+                    ret = RewardUtils.RegisterRewardsForUser(user, manage.DailyRewardId);
+                    response.DailyReward = ret;
+                    isLandData.DailyScore.IsDailyRewarded = true;
+                }
+
+                if (req.Score > isLandData.HighScore.HighScore)
+                {
+                    isLandData.HighScore.HighScore = req.Score;
+                    MiniGameHelper.InsertOrUpdate(manage.EventId, user.ID, user.Guild.guildId ?? 0, req.Score, req.IslandBreakerId);
+                }
+
+                if (req.Wave > isLandData.HighScore.HighWave)
+                {
+                    isLandData.HighScore.HighWave = req.Wave;
+                }
+
+                int currency = req.Wave <= 50 ? req.Wave * 2 : 100;
+
+                isLandData.Currencies[2].CurrentAmount = Math.Min(
+                    isLandData.Currencies[2].CurrentAmount + currency,
+                    isLandData.Currencies[2].MaxLimit
+                );
+
+                isLandData.Currencies[2].Granted = currency;
+                isLandData.Currencies[2].CumulativeAcquired += currency;
+
+                var imageid = GameData.Instance.EventIslandBreakerImageTable.Values
+                    .Where(x => x.ImageGroup == manage.ImageGroup
+                    && x.ConditionCharacter == req.CharacterId
+                    && x.ConditionWave <= req.Wave)
+                    .OrderByDescending(x => x.ConditionWave)
+                    .FirstOrDefault();
+
+                if (imageid != null) isLandData.Album.TryAdd(imageid.Id, new() { ImageId = imageid.Id, Unlocked = true });
+
+                isLandData.LastResultKey = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Google.Protobuf.MessageExtensions.ToByteArray(req)));
+                isLandData.CumulativeSummonBallCount += req.SummonBallCount;
+                UpMission(isLandData, waveCount: req.Wave, req.CharacterId, currency);
+                response.BanResult = MiniGameBanResult.Success;
+                response.Currencies.AddRange(MiniGameHelper
+                    .ToProtoDict<int, NetMiniGameIslandBreakerCurrency, MiniGameIslandBreakerCurrency>(isLandData.Currencies)
+                    .Values);
+
+                response.DailyScore = isLandData.DailyScore.ToNet();
+                response.HighScore = isLandData.HighScore.ToNet();
+
+                response.UnlockedImage = isLandData.Album.Count;
+
             }
 
-            if (req.Score > isLandData.HighScore.HighScore)
-            {
-                isLandData.HighScore.HighScore = req.Score;
-                MiniGameHelper.InsertOrUpdate(manage.EventId, user.ID, user.Guild.guildId.Value, req.Score, req.IslandBreakerId);
-            }
-
-            if (req.Wave > isLandData.HighScore.HighWave)
-            {
-                isLandData.HighScore.HighWave = req.Wave;
-            }
-
-            int currency = req.Wave <= 50 ? req.Wave * 2 : 100;
-
-            isLandData.Currencies[2].CurrentAmount = Math.Min(
-                isLandData.Currencies[2].CurrentAmount + currency,
-                isLandData.Currencies[2].MaxLimit
-            );
-
-            isLandData.Currencies[2].Granted = currency;
-            isLandData.Currencies[2].CumulativeAcquired += currency;
-
-            var imageid = GameData.Instance.EventIslandBreakerImageTable.Values
-                .Where(x => x.ImageGroup == manage.ImageGroup
-                && x.ConditionCharacter == req.CharacterId
-                && x.ConditionWave <= req.Wave)
-                .OrderByDescending(x => x.ConditionWave)
-                .FirstOrDefault();
-
-            isLandData.Album.TryAdd(imageid.Id, new() { ImageId = imageid.Id, Unlocked = true });
-
-            isLandData.CumulativeSummonBallCount += req.SummonBallCount;
-            UpMission(isLandData, waveCount: req.Wave, req.CharacterId,req.Wave);
-            response.BanResult = MiniGameBanResult.Success;
-            response.Currencies.AddRange(MiniGameHelper
-                .ToProtoDict<int, NetMiniGameIslandBreakerCurrency, MiniGameIslandBreakerCurrency>(isLandData.Currencies)
-                .Values);
-
-            response.DailyScore = isLandData.DailyScore.ToNet();
-            response.HighScore = isLandData.HighScore.ToNet();
-
-            response.UnlockedImage = isLandData.Album.Count;
-            
+            // TODO
+            JsonDb.Save();
         }
-
-        // TODO
-        JsonDb.Save();
         await WriteDataAsync(response);
     }
 
@@ -92,7 +107,7 @@ public class Result : LobbyMessage
         foreach (IslandBreakerMissionType missionType in Enum.GetValues(typeof(IslandBreakerMissionType)))
         {
             switch (missionType)
-            {               
+            {
                 case IslandBreakerMissionType.WaveCount:
                     var wclist = missionlist
                         .Where(x => x.ConditionType == missionType).ToList();
@@ -101,7 +116,7 @@ public class Result : LobbyMessage
                     {
                         if (isLandData.Missions.TryGetValue(item.Id, out var vaule))
                         {
-                            vaule.Progress = waveCount;
+                            vaule.Progress = Math.Max(vaule.Progress, waveCount);
                         }
                     }
                     break;
@@ -125,7 +140,7 @@ public class Result : LobbyMessage
                     {
                         if (isLandData.Missions.TryGetValue(item.Id, out var vaule))
                         {
-                            vaule.Progress = isLandData.CharacterStatistics[charid].CumulativeScore;                           
+                            vaule.Progress = isLandData.CharacterStatistics[charid].CumulativeScore;
                         }
                     }
 

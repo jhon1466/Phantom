@@ -12,6 +12,7 @@ public class ClearedTutorialData
 public class User
 {
     private const int BaseDailyCounselCount = 3;
+    public Dictionary<int, LycorisState> LycorisEvents { get; set; } = [];
 
     // User info
     [Obsolete]
@@ -132,6 +133,7 @@ public class User
 
     public List<int> CompletedTacticAcademyLessons { get; set; } = [];
     public List<int> CompletedSideStoryStages { get; set; } = [];
+    public HashSet<int> ClaimedSideStoryRecommendations { get; set; } = [];
     public List<int> ViewedSideStoryStages { get; set; } = [];
     public List<int> ClearedOutpostScenarioIds { get; set; } = [];
 
