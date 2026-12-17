@@ -38,18 +38,22 @@ internal static class BoxGacha
             if (box == null)
                 return response;
             var state = State(user, eventId);
-            // CurrentCount is the draw sequence, so replaying it cannot consume another ticket.
-            if (currentCount != state.BoxRewardOrders.Count + 1)
+            // CurrentCount is the number of draws already made, including zero for the first draw.
+            if (currentCount != state.BoxRewardOrders.Count)
             {
                 response.RewardOrders.AddRange(state.BoxRewardOrders);
                 return response;
             }
             var rewards = data.EventBoxGachaRewardTable.Values
                 .Where(x => x.Group == box.GachaRewardGroup && !state.BoxRewardOrders.Contains(x.Order)).ToList();
-            var price = data.EventBoxGachaPriceTable.Values
-                .FirstOrDefault(x => x.Group == box.PriceGroup && x.Count == currentCount);
-            var probabilities = data.EventBoxGachaProbTable.Values
-                .Where(x => x.Group == box.ProbGroup && x.Count == currentCount && x.Rate > 0)
+            var prices = data.EventBoxGachaPriceTable.Values.Where(x => x.Group == box.PriceGroup);
+            var rates = data.EventBoxGachaProbTable.Values.Where(x => x.Group == box.ProbGroup);
+            int priceCount = currentCount + (prices.Any(x => x.Count == 0) ? 0 : 1);
+            int rateCount = currentCount + (rates.Any(x => x.Count == 0) ? 0 : 1);
+            var price = prices
+                .FirstOrDefault(x => x.Count == priceCount);
+            var probabilities = rates
+                .Where(x => x.Count == rateCount && x.Rate > 0)
                 .Where(x => rewards.Any(r => r.Order == x.Order)).ToList();
             if (price == null || probabilities.Count == 0 || price.ItemCount < 0)
                 return response;
