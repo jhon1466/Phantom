@@ -19,11 +19,17 @@ public class SaveObject : LobbyMessage
                     user.FieldInfoNew[map.FieldDesignMap] = state = new FieldInfoNew();
                 foreach (var item in req.FieldObjects)
                 {
+                    var savedObject = new NetFieldObject
+                    {
+                        PositionId = item.PositionId,
+                        Type = item.Type,
+                        Json = item.Json
+                    };
                     var old = state.CompletedObjects.FindIndex(x => x.PositionId == item.PositionId && x.Type == item.Type);
                     if (old >= 0)
-                        state.CompletedObjects[old] = item.Clone();
+                        state.CompletedObjects[old] = savedObject;
                     else
-                        state.CompletedObjects.Add(item.Clone());
+                        state.CompletedObjects.Add(savedObject);
                 }
                 JsonDb.Save();
             }

@@ -22,8 +22,9 @@ internal static class EventBattle
         var dungeonIds = new[] { story.DungeonId1, story.DungeonId2 };
         var groups = data.EventDungeonTable.Values.Where(x => dungeonIds.Contains(x.Id))
             .Select(x => x.DifficultGroup).ToHashSet();
+        int stageGroup = stage.Group;
         difficulty = data.EventDungeonDifficultTable.Values.FirstOrDefault(x =>
-            groups.Contains(x.Group) && x.StageGroup == stage.Group)!;
+            groups.Contains(x.Group) && x.StageGroup == stageGroup)!;
         return difficulty != null && data.EventDungeonSpotBattleTable.TryGetValue(stage.StageId, out battle!);
     }
 
