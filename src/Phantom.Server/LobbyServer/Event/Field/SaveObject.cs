@@ -17,7 +17,7 @@ public class SaveObject : LobbyMessage
             .Where(x => x.EventId == req.EventId).FirstOrDefault();
         if (field != null)
         {
-            FieldInfoNew? fieldInfo = user.FieldInfoNew[field.FieldDesignMap];
+            user.FieldInfoNew.TryGetValue(field.FieldDesignMap, out FieldInfoNew? fieldInfo);
             if (fieldInfo != null)
             {
                 foreach (var item in req.FieldObjects)
