@@ -14,7 +14,10 @@ public class CompleteEventScenario : LobbyMessage
         var response = new ResSetEventScenarioComplete { Reward = new NetRewardData() };
         lock (user)
         {
-            if (GameData.Instance.eventManagers.ContainsKey(req.EventId) && !string.IsNullOrWhiteSpace(req.ScenarioId))
+            if (GameData.Instance.eventManagers.ContainsKey(req.EventId) &&
+                !string.IsNullOrWhiteSpace(req.ScenarioId) &&
+                GameData.Instance.EventScenarioDialogTable.Values.Any(dialog => dialog.EventId == req.EventId &&
+                    (dialog.GroupId == req.ScenarioId || dialog.Id == req.ScenarioId)))
             {
                 if (!user.EventInfo.TryGetValue(req.EventId, out var state))
                     user.EventInfo[req.EventId] = state = new EventData();

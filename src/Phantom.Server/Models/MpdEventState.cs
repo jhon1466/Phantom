@@ -17,7 +17,9 @@ public sealed class MpdEventState
     public Dictionary<int, int> SkillLevels { get; set; } = [];
     public HashSet<int> ClaimedMissions { get; set; } = [];
     public Dictionary<int, bool> Cutscenes { get; set; } = [];
-    public Dictionary<string, string> FinishedResults { get; set; } = [];
+
+
+    public Dictionary<string, string> FinishPacketReceipts { get; set; } = [];
 
     internal MpdEventState Copy() => new()
     {
@@ -36,6 +38,6 @@ public sealed class MpdEventState
         SkillLevels = new(SkillLevels),
         ClaimedMissions = new(ClaimedMissions),
         Cutscenes = new(Cutscenes),
-        FinishedResults = new(FinishedResults)
+        FinishPacketReceipts = new(FinishPacketReceipts)
     };
 }

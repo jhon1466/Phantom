@@ -8,7 +8,7 @@ public static class EventStoryHelper
     {
         lock (user)
         {
-            var (item, maximum) = GetItemTicket(user, eventId);
+            var (items, maximum) = GetItemTicket(user, eventId);
             if (!user.EventInfo.TryGetValue(eventId, out var state))
             {
                 state = new EventData { LastDay = user.GetDateDay(), FreeTicket = maximum };
@@ -21,7 +21,7 @@ public static class EventStoryHelper
             }
             EventHelper.GetStartDate(user, eventId);
             state.FreeTicket = Math.Clamp(state.FreeTicket, 0, maximum);
-            return checked(state.FreeTicket + (item?.Count ?? 0));
+            return checked(state.FreeTicket + items.Sum(item => item.Count));
         }
     }
 
@@ -33,22 +33,28 @@ public static class EventStoryHelper
             if (count <= 0 || count > available)
                 throw new InvalidOperationException("Insufficient event tickets.");
             var state = user.EventInfo[eventId];
-            var (item, _) = GetItemTicket(user, eventId);
+            var (items, _) = GetItemTicket(user, eventId);
             int free = Math.Min(count, state.FreeTicket);
             int paid = count - free;
-            if (paid > 0)
-                user.RemoveItemBySerialNumber(item!.Isn, paid);
+            foreach (var item in items)
+            {
+                if (paid == 0)
+                    break;
+                int spent = Math.Min(item.Count, paid);
+                user.RemoveItemBySerialNumber(item.Isn, spent);
+                paid -= spent;
+            }
             state.FreeTicket -= free;
             return available - count;
         }
     }
 
-    private static (DbItemData? Item, int Maximum) GetItemTicket(User user, int eventId)
+    private static (List<DbItemData> Items, int Maximum) GetItemTicket(User user, int eventId)
     {
         var story = GameData.Instance.EventStoryTable.Values.FirstOrDefault(x => x.EventId == eventId);
         if (story == null || !GameData.Instance.AutoChargeTable.TryGetValue(story.AutoChargeId, out var charge))
-            return (null, 0);
-        return (user.Items.FirstOrDefault(x => x.ItemType == charge.ItemId),
+            return ([], 0);
+        return (user.Items.Where(x => x.ItemType == charge.ItemId && x.Count > 0).ToList(),
             Math.Max(0, charge.AutoChargeMax));
     }
 }

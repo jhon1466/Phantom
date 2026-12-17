@@ -16,7 +16,7 @@ public class CharacterSave : LobbyMessage
             user.IsLandBreakerDatas.TryGetValue(req.IslandBreakerId, out var isLandData))
         {
             isLandData.LastSelectedCharacterId = req.CharacterId;
-            isLandData.LastResultKey = "";
+
             isLandData.CharacterStatistics.TryAdd(req.CharacterId, new MiniGameIslandBreakerCharacterStatistics()
             {
                 CharacterId = req.CharacterId

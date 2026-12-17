@@ -1,3 +1,4 @@
+using Google.Protobuf;
 using Phantom.Server.Data;
 using Phantom.Server.Database;
 using Phantom.Server.Utils;
@@ -41,6 +42,10 @@ internal static class BoxGacha
             // CurrentCount is the number of draws already made, including zero for the first draw.
             if (currentCount != state.BoxRewardOrders.Count)
             {
+                if (currentCount >= 0 && currentCount == state.BoxRewardOrders.Count - 1 &&
+                    !string.IsNullOrEmpty(state.LastBoxDrawResponse))
+                    return ResExecuteEventBoxGacha.Parser.ParseFrom(Convert.FromBase64String(state.LastBoxDrawResponse));
+
                 response.RewardOrders.AddRange(state.BoxRewardOrders);
                 return response;
             }
@@ -60,14 +65,15 @@ internal static class BoxGacha
             var ticketStacks = user.Items
                 .Where(x => x.ItemType == price.ItemId && x.Count > 0)
                 .OrderByDescending(x => x.Count).ToList();
-            var freeTicket = box.FreeTicketItemId > 0
-                ? user.Items.FirstOrDefault(x => x.ItemType == box.FreeTicketItemId) : null;
-            int freeCost = Math.Min(price.ItemCount, Math.Max(0, freeTicket?.Count ?? 0));
-            int paidCost = price.ItemCount - freeCost;
             bool currency = price.ItemType == RewardType.Currency;
+            var freeStacks = user.Items.Where(x => box.FreeTicketItemId > 0 &&
+                x.ItemType == box.FreeTicketItemId && x.Count > 0 &&
+                (currency || x.ItemType != price.ItemId)).OrderByDescending(x => x.Count).ToList();
+            int freeCost = (int)Math.Min(price.ItemCount, freeStacks.Sum(x => (long)x.Count));
+            int paidCost = price.ItemCount - freeCost;
             if (paidCost > 0 && (currency
                 ? user.GetCurrencyVal((CurrencyType)price.ItemId) < paidCost
-                : ticketStacks.Sum(x => (long)x.Count) < paidCost + (freeTicket?.ItemType == price.ItemId ? freeCost : 0)))
+                : ticketStacks.Sum(x => (long)x.Count) < paidCost))
                 return response;
             long total = probabilities.Sum(x => (long)x.Rate);
             long roll = RandomNumberGenerator.GetInt32(0, checked((int)total));
@@ -79,15 +85,25 @@ internal static class BoxGacha
                 if (roll < 0) break;
             }
             var reward = rewards.Single(x => x.Order == selected.Order);
-            if (freeCost > 0)
-            {
-                user.RemoveItemBySerialNumber(freeTicket!.Isn, freeCost);
-                response.FreeTicket = new NetUserRedeemData
-                {
-                    RedeemId = freeTicket.Isn, Tid = freeTicket.ItemType, Count = freeTicket.Count
-                };
-            }
             var responseReward = new NetRewardData();
+            int remainingFreeCost = freeCost;
+            foreach (var stack in freeStacks)
+            {
+                if (remainingFreeCost == 0)
+                    break;
+                int spent = Math.Min(remainingFreeCost, stack.Count);
+                user.RemoveItemBySerialNumber(stack.Isn, spent);
+                if (response.FreeTicket == null)
+                {
+                    response.FreeTicket = new NetUserRedeemData
+                    {
+                        RedeemId = stack.Isn, Tid = stack.ItemType, Count = stack.Count
+                    };
+                }
+                else
+                    responseReward.UserItems.Add(NetUtils.ToNet(stack));
+                remainingFreeCost -= spent;
+            }
             if (paidCost > 0 && currency)
                 user.SubtractCurrency((CurrencyType)price.ItemId, paidCost);
             else if (paidCost > 0)
@@ -113,6 +129,7 @@ internal static class BoxGacha
             state.BoxRewardOrders.Add(reward.Order);
             response.Reward = responseReward;
             response.RewardOrders.AddRange(state.BoxRewardOrders);
+            state.LastBoxDrawResponse = Convert.ToBase64String(response.ToByteArray());
 
             JsonDb.Save();
             return response;

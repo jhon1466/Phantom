@@ -78,7 +78,7 @@ public class Get : LobbyMessage
         }
 
         response = isLandData.ToNet();
-        isLandData.LastResultKey = "";
+
 
         // TODO
         JsonDb.Save();

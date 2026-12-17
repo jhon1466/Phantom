@@ -65,7 +65,7 @@ internal static class EventBattle
         };
 
     internal static T Complete<T>(User user, int eventId, int stageId, int team, int result,
-        int count, bool fast, IMessage request, Func<NetRewardData, NetRewardData, NetRewardData, int, T> make)
+        int count, bool fast, IMessage request, Func<NetRewardData, NetRewardData, NetRewardData, int, T> make, string? packetNonce = null)
         where T : IMessage<T>, new()
     {
         lock (user)
@@ -77,7 +77,16 @@ internal static class EventBattle
             int remaining = EventStoryHelper.GetTicket(user, eventId);
             var state = user.EventInfo[eventId];
             string key = request.Descriptor.FullName + ":" + Convert.ToHexString(SHA256.HashData(request.ToByteArray()));
-            if (state.CompletedBattleResponses.TryGetValue(key, out var saved))
+            int day = user.GetDateDay();
+            if (fast && state.FastClearReceiptDay != day)
+            {
+                state.FastClearReceiptDay = day;
+                state.FastClearReceipts.Clear();
+            }
+            var receipts = fast ? state.FastClearReceipts : state.CompletedBattleResponses;
+            if (fast)
+                key = request.Descriptor.FullName + ":" + packetNonce;
+            if ((fast ? packetNonce != null : state.ActiveDay == day) && receipts.TryGetValue(key, out var saved))
             {
                 var replay = new T();
                 replay.MergeFrom(Convert.FromBase64String(saved));
@@ -131,7 +140,8 @@ internal static class EventBattle
             foreach (var item in bonus.Item)
                 user.AddTrigger(Trigger.ObtainEventCurrencyMaterial, item.Count, item.Tid);
             T response = make(reward, bonus, firstReward, remaining);
-            state.CompletedBattleResponses[key] = Convert.ToBase64String(response.ToByteArray());
+            if (!fast || packetNonce != null)
+                receipts[key] = Convert.ToBase64String(response.ToByteArray());
             JsonDb.Save();
             return response;
         }

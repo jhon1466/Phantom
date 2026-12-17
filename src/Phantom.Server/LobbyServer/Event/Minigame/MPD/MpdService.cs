@@ -3,7 +3,7 @@ using Phantom.Server.Data;
 using Phantom.Server.Database;
 using Phantom.Server.Services;
 using Phantom.Server.Utils;
-using System.Security.Cryptography;
+
 
 namespace Phantom.Server.LobbyServer.Event.Minigame.MPD;
 
@@ -59,15 +59,15 @@ internal static class MpdService
         }
     }
 
-    internal static ResFinishMpd Finish(User user, ReqFinishMpd request)
+    internal static ResFinishMpd Finish(User user, ReqFinishMpd request, string? packetNonce)
     {
         var manager = Manager(user);
         lock (user)
         {
             var state = ReadState(user, manager);
-            // Finish has no run identifier; identical payloads replay the stored response.
-            string receiptKey = Convert.ToHexString(SHA256.HashData(request.ToByteArray()));
-            if (state.FinishedResults.TryGetValue(receiptKey, out string? receipt))
+
+
+            if (packetNonce != null && state.FinishPacketReceipts.TryGetValue(packetNonce, out var receipt))
                 return ResFinishMpd.Parser.ParseFrom(Convert.FromBase64String(receipt));
 
             var response = new ResFinishMpd
@@ -111,7 +111,8 @@ internal static class MpdService
             response.IsDailyRewarded = state.IsDailyRewarded;
             response.DailyRewardProgress = state.DailyRewardProgress;
             response.CutsceneId = UnlockCutscene(state, character.CharacterType);
-            state.FinishedResults.Add(receiptKey, Convert.ToBase64String(response.ToByteArray()));
+            if (packetNonce != null)
+                state.FinishPacketReceipts[packetNonce] = Convert.ToBase64String(response.ToByteArray());
             JsonDb.SaveMpd(user, manager.EventId, state, inventory);
             return response;
         }
@@ -280,6 +281,7 @@ internal static class MpdService
         if (state.DailyDay < day)
         {
             state.DailyDay = day;
+            state.FinishPacketReceipts.Clear();
             state.DailyRewardProgress = 0;
             state.IsDailyRewarded = false;
         }

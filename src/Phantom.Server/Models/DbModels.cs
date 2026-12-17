@@ -84,10 +84,13 @@ public class EventData
     public List<string> CompletedScenarios { get; set; } = [];
     public long StartedAt { get; set; }
     public List<int> BoxRewardOrders { get; set; } = [];
+    public string LastBoxDrawResponse { get; set; } = "";
     public int ActiveStage { get; set; }
     public int ActiveTeam { get; set; }
     public int ActiveDay { get; set; }
     public Dictionary<string, string> CompletedBattleResponses { get; set; } = [];
+    public int FastClearReceiptDay { get; set; }
+    public Dictionary<string, string> FastClearReceipts { get; set; } = [];
     public List<int> ClearedStages { get; set; } = []; // List of cleared stage IDs
     public int Diff { get; set; } = 0; // Default value for Diff
     public int LastStage { get; set; } = 0; // Default value for LastStage
@@ -1010,8 +1013,10 @@ public class MiniGameBubbleMarchMissionData
 
 public class IsLandBreakerData
 {
+    public int ResultReceiptDay { get; set; }
+    public Dictionary<string, string> ResultPacketReceipts { get; set; } = [];
     public int IslandBreakerId { get; set; } = 0;
-    public string LastResultKey { get; set; } = "";
+
     public MiniGameIslandBreakerDailyScore DailyScore { get; set; } = new();
     public MiniGameIslandBreakerHighScore HighScore { get; set; } = new();
     public long CumulativePlayScore { get; set; } = 0;
