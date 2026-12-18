@@ -49,6 +49,7 @@ public class User
     public DateTime BanEnd { get; set; }
     public int BanId { get; set; } = 0;
     public DateTime LastReset { get; set; } = DateTime.MinValue;
+    public DailySupportUsage SupportUsage { get; set; } = new();
     public DateTime LastWeeklyReset { get; set; } = DateTime.MinValue;
     public int TriggerHistoryVersion { get; set; }
 

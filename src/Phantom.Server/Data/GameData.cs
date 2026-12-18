@@ -257,6 +257,11 @@ public class GameData
     [LoadRecord("PassCostumeShopTable.json", "Id")]
     public readonly Dictionary<int, PassCostumeShopRecord_Raw> PassCostumeShopTable = [];
 
+    [LoadRecord("SupportContentsTable.json", "Id")]
+    public readonly Dictionary<int, SupportContentsRecord> SupportContentsTable = [];
+    [LoadRecord("SupportCharacterGroupTable.json", "Id")]
+    public readonly Dictionary<int, SupportCharacterGroupRecord> SupportCharacterGroupTable = [];
+
     [LoadRecord("TowerTable.json", "Id")]
     public readonly Dictionary<int, TowerRecord> towerTable = [];
 
