@@ -10,7 +10,11 @@ public class SetDamagePractice : LobbyMessage
     {
         var req = await ReadData<ReqSetSoloRaidPracticeDamage>();
         var user = GetUser();
-        ResSetSoloRaidPracticeDamage response = new();
+        ResSetSoloRaidPracticeDamage response = new()
+        {
+            Info = new NetPracticeSoloRaid { Level = req.RaidLevel },
+            JoinData = new NetSoloRaidJoinData()
+        };
 
         lock (user)
         {

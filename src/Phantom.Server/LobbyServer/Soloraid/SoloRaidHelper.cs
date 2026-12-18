@@ -212,11 +212,10 @@ public class SoloRaidHelper
             SetDamage(user, req.RaidLevel, req.Team, req.Damage, req.AntiCheatBattleData?.WaveId ?? 0,
                 req.AntiCheatBattleData?.Characters ?? [], SoloRaidType.Practice, 0);
 
+        response.PeriodResult = levelData == null ? SoloRaidPeriodResult.Failure : SoloRaidPeriodResult.Success;
+        levelData ??= GetSoloRaidLevelData(GetSoloRaidData(user, GetRaidId()), req.RaidLevel, SoloRaidType.Practice, isOpen: true);
         if (levelData == null)
-        {
-            response.PeriodResult = SoloRaidPeriodResult.Failure;
             return;
-        }
 
         response.Info = new NetPracticeSoloRaid
         {
@@ -226,7 +225,6 @@ public class SoloRaidHelper
 
         response.RaidJoinCount = levelData.RaidJoinCount;
         response.Status = levelData.Status;
-        response.PeriodResult = SoloRaidPeriodResult.Success;
         response.JoinData = GetJoinData(levelData);
     }
 
@@ -425,8 +423,8 @@ public class SoloRaidHelper
         var level = GetSoloRaidLevelData(raid, raidLevel, type, isOpen: true);
         var preset = GetPreset(raidId, raidLevel);
         if (raid == null || level == null || level.RaidJoinCount >= MaxTeams || preset == null ||
-            preset.Wave != waveId || damage < 0 || level.UsedTeams.Contains(team) ||
-            (type != SoloRaidType.Practice && level.PendingTeam != team) ||
+            preset.Wave != waveId || damage < 0 ||
+            (type != SoloRaidType.Practice && (level.PendingTeam != team || level.UsedTeams.Contains(team))) ||
             characters.Any(character => character.CharacterSpec == null))
             return (0, 0, null);
 
@@ -440,7 +438,8 @@ public class SoloRaidHelper
         long acceptedDamage = Math.Min(damage, Math.Max(0, remaining));
         level.TotalDamage += acceptedDamage;
         level.RaidJoinCount++;
-        level.UsedTeams.Add(team);
+        if (type != SoloRaidType.Practice)
+            level.UsedTeams.Add(team);
 
         bool killed = !damageScoreMode && level.TotalDamage >= level.Hp;
         bool finished = killed || level.RaidJoinCount >= MaxTeams;
