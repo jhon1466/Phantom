@@ -134,6 +134,9 @@ internal static class SoloRaidMuseumHelper
             {
                 Ranking = mission.ConditionValue,
                 Damage = commonHp + MissionTargetValue(mission),
+                // StageReadyPage also reads both profile messages when it renders this list.
+                PastUserData = new NetPastWholeUserData(),
+                CurrentUserData = new NetWholeUserData(),
             });
         }
     }
