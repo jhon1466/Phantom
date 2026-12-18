@@ -25,8 +25,8 @@ internal static class EquipmentTransfer
             data.ItemEquipTable.TryGetValue(item.ItemType, out var worn) &&
             worn.ItemSubType == equipment.ItemSubType).ToArray();
 
-        if ((source != 0 && equipment.ItemRare == EquipmentRarityType.T10) ||
-            displaced.Any(item => data.ItemEquipTable[item.ItemType].ItemRare == EquipmentRarityType.T10))
+        if (IsOverload(user, incoming) ||
+            displaced.Any(item => IsOverload(user, item)))
             return;
 
         var canSwap = source != 0 && displaced.Length == 1 &&
@@ -56,6 +56,11 @@ internal static class EquipmentTransfer
         incoming.Position = position;
         changed[incoming.Isn] = incoming;
     }
+
+    internal static bool IsOverload(User user, DbItemData item) =>
+        (GameData.Instance.ItemEquipTable.TryGetValue(item.ItemType, out var equipment) &&
+            equipment.ItemRare == EquipmentRarityType.T10) ||
+        user.EquipmentAwakenings.Any(awakening => awakening.Isn == item.Isn);
 
     private static bool CanWear(User user, long csn, ItemEquipRecord equipment)
     {
