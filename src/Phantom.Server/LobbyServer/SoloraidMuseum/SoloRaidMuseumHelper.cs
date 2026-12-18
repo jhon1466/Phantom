@@ -1,5 +1,6 @@
 using Phantom.Server.Data;
 using Phantom.Server.Database;
+using Phantom.Server.Services;
 using Phantom.Server.Utils;
 using Google.Protobuf.WellKnownTypes;
 
@@ -60,6 +61,7 @@ internal static class SoloRaidMuseumHelper
         var stages = GameData.Instance.MuseumStageTable.Values
             .Where(x => x.GroupId == groupId).OrderBy(x => x.Order).ToList();
         var rankings = GetChallengeRankings(stages.Select(stage => stage.Id).ToHashSet());
+        var guildNames = GuildService.MemberNames();
         foreach (var stage in stages)
         {
             var data = GetStage(user, stage.Id);
@@ -81,36 +83,37 @@ internal static class SoloRaidMuseumHelper
             var entries = rankings[stage.Id].OrderByDescending(entry => entry.Damage)
                 .ThenBy(entry => entry.Player.ID).ToList();
             var ownIndex = entries.FindIndex(entry => entry.Player.ID == user.ID);
+            var commonHp = GetCommonWaveHp(stage);
             var pastRanking = new NetSoloRaidMuseumStagePastRanking
             {
                 StageId = stage.Id,
                 UserRanking = new NetSoloRaidMuseumUserRankingData
                 {
                     Ranking = ownIndex + 1,
-                    Damage = ownIndex < 0 ? 0 : entries[ownIndex].Damage,
-                    CurrentUserData = LobbyHandler.CreateWholeUserDataFromDbUser(user),
+                    Damage = ownIndex < 0 ? 0 : ToHallOfFameDamage(entries[ownIndex].Damage, commonHp),
+                    CurrentUserData = CreateMuseumRankingProfile(user, guildNames),
                 },
                 TotalUserCount = entries.Count,
             };
             pastRanking.RankerRankingList.AddRange(entries.Take(50).Select((entry, index) =>
             {
-                var profile = LobbyHandler.CreateWholeUserDataFromDbUser(entry.Player);
+                var profile = CreateMuseumRankingProfile(entry.Player, guildNames);
                 return new NetSoloRaidMuseumRankerRankingData
                 {
                     Ranking = index + 1,
-                    Damage = entry.Damage,
+                    Damage = ToHallOfFameDamage(entry.Damage, commonHp),
                     PastUserData = CreatePastUserData(profile),
                     CurrentUserData = profile,
                 };
             }));
-            AddMissingMissionRankReferences(stage, pastRanking);
+            AddMissingMissionRankReferences(stage, pastRanking, commonHp);
             response.PastRankingList.Add(pastRanking);
         }
 
         return response;
     }
 
-    private static void AddMissingMissionRankReferences(MuseumStageRecord_Raw stage, NetSoloRaidMuseumStagePastRanking ranking)
+    private static void AddMissingMissionRankReferences(MuseumStageRecord_Raw stage, NetSoloRaidMuseumStagePastRanking ranking, long commonHp)
     {
         // The mission screen looks up these exact ranks in the group response.
         // On a small leaderboard, supply only the missing damage references, without player data.
@@ -120,9 +123,6 @@ internal static class SoloRaidMuseumHelper
                 mission.ModeType == MuseumStageModeType.Challenge &&
                 mission.ConditionType == MuseumMissionConditionType.GetTotalDamageRanker)
             .OrderBy(mission => mission.ConditionValue);
-        var commonHp = GameData.Instance.MuseumCommonStageHpGroupTable.Values
-            .Where(entry => entry.Group == stage.SoloRaidStageHpGroup)
-            .Sum(entry => entry.HpValue);
 
         foreach (var mission in rankMissions)
         {
@@ -133,7 +133,7 @@ internal static class SoloRaidMuseumHelper
             ranking.RankerRankingList.Add(new NetSoloRaidMuseumRankerRankingData
             {
                 Ranking = mission.ConditionValue,
-                Damage = commonHp + MissionTargetValue(mission),
+                Damage = ToHallOfFameDamage(MissionTargetValue(mission), commonHp),
                 // StageReadyPage also reads both profile messages when it renders this list.
                 PastUserData = new NetPastWholeUserData(),
                 CurrentUserData = new NetWholeUserData(),
@@ -496,6 +496,22 @@ internal static class SoloRaidMuseumHelper
         return response;
     }
 
+    private static long GetCommonWaveHp(MuseumStageRecord_Raw stage) =>
+        GameData.Instance.MuseumCommonStageHpGroupTable.Values
+            .Where(entry => entry.Group == stage.SoloRaidStageHpGroup)
+            .Sum(entry => entry.HpValue);
+
+    // The client subtracts the common waves' HP from Hall of Fame scores.
+    private static long ToHallOfFameDamage(long damage, long commonHp) =>
+        damage + Math.Min(commonHp, long.MaxValue - damage);
+
+    private static NetWholeUserData CreateMuseumRankingProfile(User player, IReadOnlyDictionary<ulong, string> guildNames)
+    {
+        var profile = LobbyHandler.CreateWholeUserDataFromDbUser(player);
+        profile.GuildName = guildNames.GetValueOrDefault(player.ID, "");
+        return profile;
+    }
+
     private static NetPastWholeUserData CreatePastUserData(NetWholeUserData current)
     {
         return new NetPastWholeUserData
@@ -506,6 +522,7 @@ internal static class SoloRaidMuseumHelper
             IconPrism = current.IconPrism,
             Frame = current.Frame,
             UserTitleId = current.UserTitleId,
+            GuildName = current.GuildName,
         };
     }
 
