@@ -1259,6 +1259,7 @@ public class SoloRaidMuseumModeData
     public int BestStep { get; set; }
     public bool IsInProgress { get; set; }
     public List<int> OpenTeams { get; set; } = [];
+    public SoloRaidMuseumLogData? PendingBattle { get; set; }
     public List<SoloRaidMuseumLogData> CurrentLogs { get; set; } = [];
     public List<SoloRaidMuseumLogData> Logs { get; set; } = [];
 }
