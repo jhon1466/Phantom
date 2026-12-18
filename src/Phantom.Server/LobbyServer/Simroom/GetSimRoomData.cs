@@ -174,7 +174,7 @@ public class GetSimRoomData : LobbyMessage
             ? currentSeasonData.CurrentSeasonHighScore : new OverclockHighScoreData();
         var subSeasonScore = currentSeasonData.CurrentSubSeasonHighScore;
         if (!calendar.IsSeasonOpen || subSeasonScore.Season != calendar.Season || subSeasonScore.SubSeason != calendar.SubSeason ||
-            !(subSeasonScore.CreatedAt?.ToDateTimeOffset() >= SimRoomCalendar.GetRewardPeriodStart(calendar, now)))
+            !(subSeasonScore.CreatedAt?.ToDateTimeOffset() >= SimRoomCalendar.GetRewardPeriodStart(now)))
             subSeasonScore = new OverclockHighScoreData();
 
         var netOverclockData = new NetSimRoomOverclockData

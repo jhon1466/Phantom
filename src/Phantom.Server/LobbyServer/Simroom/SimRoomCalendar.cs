@@ -6,7 +6,8 @@ namespace Phantom.Server.LobbyServer.Simroom;
 internal static class SimRoomCalendar
 {
     private const int WeeksPerRewardPeriod = 2;
-    private static readonly TimeSpan RewardPeriod = TimeSpan.FromDays(7 * WeeksPerRewardPeriod);
+    private const int DaysPerRewardPeriod = 7 * WeeksPerRewardPeriod;
+    private static readonly DateTime FirstRewardMonday = DateTime.UnixEpoch.AddDays(4);
 
     public static NetSimRoomOverclockSeasonData GetActive(IConfiguration configuration, DateTimeOffset now)
     {
@@ -21,7 +22,7 @@ internal static class SimRoomCalendar
                 now < start || now >= end)
                 continue;
 
-            int subSeason = 1 + (int)((now - start).Ticks / RewardPeriod.Ticks);
+            int subSeason = 1 + (GetRewardPeriodStart(now) - GetRewardPeriodStart(start)).Days / DaysPerRewardPeriod;
             return new NetSimRoomOverclockSeasonData
             {
                 Season = season,
@@ -46,15 +47,14 @@ internal static class SimRoomCalendar
 
         if (newestPlayableSeason > 0)
         {
-            var firstMonday = DateTime.UnixEpoch.AddDays(4);
-            var windowStart = GetPeriodStart(firstMonday, now);
+            var windowStart = GetRewardPeriodStart(now);
             return new NetSimRoomOverclockSeasonData
             {
                 Season = newestPlayableSeason,
                 SubSeason = 1,
                 SeasonWeekCount = WeeksPerRewardPeriod,
                 SeasonStartDate = Timestamp.FromDateTimeOffset(windowStart),
-                SeasonEndDate = Timestamp.FromDateTimeOffset(windowStart.Add(RewardPeriod)),
+                SeasonEndDate = Timestamp.FromDateTimeOffset(windowStart.AddDays(DaysPerRewardPeriod)),
                 IsSeasonOpen = true
             };
         }
@@ -68,16 +68,11 @@ internal static class SimRoomCalendar
         };
     }
 
-    public static DateTimeOffset GetRewardPeriodStart(NetSimRoomOverclockSeasonData calendar, DateTimeOffset now) =>
-        GetPeriodStart(calendar.SeasonStartDate.ToDateTimeOffset(), now);
-
-    private static DateTimeOffset GetPeriodStart(DateTimeOffset anchor, DateTimeOffset now)
+    public static DateTimeOffset GetRewardPeriodStart(DateTimeOffset now)
     {
-        long elapsed = (now - anchor).Ticks;
-        long offset = elapsed % RewardPeriod.Ticks;
-        if (offset < 0)
-            offset += RewardPeriod.Ticks;
-        return now.AddTicks(-offset);
+        var weekStart = User.GetWeeklyMissionResetTime(now.UtcDateTime);
+        int weeksSinceAnchor = (weekStart.Date - FirstRewardMonday).Days / 7;
+        return weekStart.AddDays(weeksSinceAnchor % WeeksPerRewardPeriod == 0 ? 0 : -7);
     }
 
     public static bool OptionsMatch(int season, IEnumerable<int> optionIds)

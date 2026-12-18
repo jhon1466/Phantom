@@ -675,8 +675,19 @@ public static class SimRoomHelper
         int lastOptionLevel = 0;
         if (progress is not null)
         {
-            if (progress.Season == currentSeasonData.CurrentSeason && progress.PeriodStartTicks == periodStartTicks)
+            var periodScore = currentSeasonData.CurrentSubSeasonHighScore;
+            bool claimedUnderOldCalendar = progress.PeriodStartTicks != SimRoomCalendar.GetRewardPeriodStart(
+                new DateTimeOffset(progress.PeriodStartTicks, TimeSpan.Zero)).Ticks &&
+                periodScore.Season == progress.Season &&
+                periodScore.CreatedAt?.ToDateTimeOffset() >= periodStart &&
+                periodScore.OptionLevel >= progress.HighestClaimedLevel;
+            if (progress.Season == currentSeasonData.CurrentSeason &&
+                (progress.PeriodStartTicks >= periodStartTicks || claimedUnderOldCalendar))
+            {
+                // Preserve claims already recorded in the newly aligned period.
                 lastOptionLevel = progress.HighestClaimedLevel;
+                currentSeasonData.RewardProgress = progress with { PeriodStartTicks = periodStartTicks };
+            }
         }
         else
         {

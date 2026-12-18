@@ -71,7 +71,7 @@ public class SelectBuff : LobbyMessage
                     var calendar = SimRoomCalendar.GetActive(configuration, now);
                     if (calendar.IsSeasonOpen && calendar.Season == room.CurrentSeasonData.CurrentSeason)
                     {
-                        var periodStart = SimRoomCalendar.GetRewardPeriodStart(calendar, now);
+                        var periodStart = SimRoomCalendar.GetRewardPeriodStart(now);
                         response.RewardByOverclock = SimRoomHelper.SimRoomOverclockReceivedReward(user, periodStart);
                         SimRoomHelper.UpdateOverclockHighScoreData(user, request.Location, calendar.SubSeason, periodStart, now);
                     }
