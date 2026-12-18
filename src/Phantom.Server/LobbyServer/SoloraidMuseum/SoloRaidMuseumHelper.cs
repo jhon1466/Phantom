@@ -237,8 +237,7 @@ internal static class SoloRaidMuseumHelper
             throw new BadHttpRequestException("Open the Museum run before entering a battle", 400);
 
         var mode = noLimit ? stage.NoLimit : stage.Challenge;
-        if (!mode.IsInProgress || mode.StageJoinCount >= MaxTeamCount || teamNumber <= 0 ||
-            mode.CurrentLogs.Any(log => log.TeamNumber == teamNumber) ||
+        if (!mode.IsInProgress || mode.CurrentLogs.Count >= MaxTeamCount || teamNumber is < 1 or > MaxTeamCount ||
             (noLimit && !HasClearedChallenge(stageId, stage.Challenge.BestDamage)))
             throw new BadHttpRequestException("Museum team cannot enter this run", 400);
 
@@ -274,8 +273,7 @@ internal static class SoloRaidMuseumHelper
         var mode = noLimit ? stage.NoLimit : stage.Challenge;
         var pending = mode.PendingBattle;
         if (!mode.IsInProgress || pending is null || battle is null || battle.Team != pending.TeamNumber ||
-            battle.Damage < 0 || mode.StageJoinCount >= MaxTeamCount ||
-            mode.CurrentLogs.Any(log => log.TeamNumber == pending.TeamNumber) ||
+            battle.Damage < 0 || mode.CurrentLogs.Count >= MaxTeamCount ||
             (noLimit && !HasClearedChallenge(stageId, stage.Challenge.BestDamage)))
         {
             Logging.WriteLine($"[SoloRaidMuseum] rejected battle outside an eligible entry stage={stageId}, noLimit={noLimit}, team={battle?.Team}", LogType.Warning);
@@ -305,6 +303,11 @@ internal static class SoloRaidMuseumHelper
         var damage = multiplier == 1 ? battle.Damage : scaledDamage >= long.MaxValue ? long.MaxValue : (long)scaledDamage;
 
         mode.PendingBattle = null;
+        // The preset can be edited and reused with new characters. Give each saved fight
+        // a distinct slot so its snapshot can be selected individually in a future Open.
+        var usedLogSlots = mode.CurrentLogs.Select(log => log.TeamNumber).ToHashSet();
+        if (usedLogSlots.Contains(pending.TeamNumber))
+            pending.TeamNumber = Enumerable.Range(1, MaxTeamCount).First(slot => !usedLogSlots.Contains(slot));
         pending.Damage = damage;
         pending.Step = noLimit ? GetNoLimitStep(stageId, damage) : 0;
         mode.CurrentLogs.Add(pending);
