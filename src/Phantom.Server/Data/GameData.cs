@@ -55,6 +55,8 @@ public class GameData
     public readonly Dictionary<int, CashShopRecord> CashShopRecords = [];
     [LoadRecord("FunctionTable.json", "Id")]
     public readonly Dictionary<int, FunctionRecord> FunctionRecords = [];
+    [LoadRecord("StateEffectTable.json", "Id")]
+    public readonly Dictionary<int, StateEffectRecord> StateEffectTable = [];
 
     //解放
     [LoadRecord("LiberateTypeTable.json", "Id")]
