@@ -24,7 +24,7 @@ public class TradeShopProductList : LobbyMessage
     }
 }
 
-[GameRequest("/shop/trade/buy")]
+[GameRequest("/shop/trade")]
 public class TradeShopBuyProduct : LobbyMessage
 {
     protected override async Task HandleAsync()
