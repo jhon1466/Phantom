@@ -272,6 +272,8 @@ public class GameData
 
     [LoadRecord("TriggerTable.json", "Id")]
     public readonly Dictionary<int, TriggerRecord> TriggerTable = [];
+    [LoadRecord("RankingTable.json", "Id")]
+    public readonly Dictionary<int, RankingRecord> RankingTable = [];
 
     [LoadRecord("InfraCoreGradeTable.json", "Id")]
     public readonly Dictionary<int, InfraCoreGradeRecord> InfracoreTable = [];

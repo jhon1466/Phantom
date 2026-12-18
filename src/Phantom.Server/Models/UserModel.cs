@@ -169,6 +169,8 @@ public class User
     public List<TriggerModel> Triggers { get; set; } = [];
     public int LastTriggerId { get; set; } = 1;
     public List<int> CompletedAchievements { get; set; } = [];
+    public Dictionary<int, int> RankingObjectiveRanks { get; set; } = [];
+    public HashSet<int> MailedRankingFrameMilestones { get; set; } = [];
     public List<NetMessage> MessengerData { get; set; } = [];
     // Manual admin repairs only.  Keeping the original message makes a repair reversible.
     public List<MessengerRepairAuditEntry> MessengerRepairHistory { get; set; } = [];
