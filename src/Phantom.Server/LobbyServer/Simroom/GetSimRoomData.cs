@@ -188,7 +188,7 @@ public class GetSimRoomData : LobbyMessage
             // CurrentSeasonHighScore
             CurrentSeasonHighScore = new NetSimRoomOverclockHighScoreData
             {
-                CreatedAt = seasonScore.CreatedAt,
+                CreatedAt = seasonScore.CreatedAt ?? Timestamp.FromDateTime(DateTime.UnixEpoch),
                 Season = seasonScore.Season,
                 SubSeason = seasonScore.SubSeason,
                 OptionList = { seasonScore.OptionList },
@@ -197,7 +197,7 @@ public class GetSimRoomData : LobbyMessage
             // CurrentSubSeasonHighScore
             CurrentSubSeasonHighScore = new NetSimRoomOverclockHighScoreData
             {
-                CreatedAt = subSeasonScore.CreatedAt,
+                CreatedAt = subSeasonScore.CreatedAt ?? Timestamp.FromDateTime(DateTime.UnixEpoch),
                 Season = subSeasonScore.Season,
                 SubSeason = subSeasonScore.SubSeason,
                 OptionList = { subSeasonScore.OptionList },

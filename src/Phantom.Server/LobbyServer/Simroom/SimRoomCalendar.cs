@@ -31,7 +31,13 @@ internal static class SimRoomCalendar
                 IsSeasonOpen = true
             };
         }
-        return new NetSimRoomOverclockSeasonData { IsSeasonOpen = false };
+        // The lobby reads the dates even when Overclock is closed.
+        return new NetSimRoomOverclockSeasonData
+        {
+            IsSeasonOpen = false,
+            SeasonStartDate = Timestamp.FromDateTime(DateTime.UnixEpoch),
+            SeasonEndDate = Timestamp.FromDateTime(DateTime.UnixEpoch)
+        };
     }
 
     public static bool OptionsMatch(int season, IEnumerable<int> optionIds)
