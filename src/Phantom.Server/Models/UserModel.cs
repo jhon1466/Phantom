@@ -760,7 +760,12 @@ public class User
             LastReset = DateTime.UtcNow;
             ResetableData = new()
             {
-                InterceptionAttempts = new() { AnomalousDamage = ResetableData.InterceptionAttempts.AnomalousDamage },
+                InterceptionAttempts = new()
+                {
+                    AnomalousDamage = ResetableData.InterceptionAttempts.AnomalousDamage,
+                    LastClosedNormalBattleAt = Math.Max(ResetableData.InterceptionAttempts.LastClosedNormalBattleAt,
+                        ResetableData.InterceptionAttempts.PendingNormalBattle?.EnteredAt ?? 0)
+                },
                 SimRoomData = new()
                 {
                     LegacyBuffs = ResetableData.SimRoomData.LegacyBuffs, // Retain old LegacyBuffs data

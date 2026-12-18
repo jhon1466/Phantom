@@ -313,6 +313,8 @@ public class ResetableData
 public record InterceptionAttemptState
 {
     public const int MaxAnomalousTickets = 5;
+    public PendingInterceptionBattle? PendingNormalBattle { get; init; }
+    public long LastClosedNormalBattleAt { get; init; }
     public int AnomalousTickets { get; init; } = MaxAnomalousTickets;
     public int PendingAnomalousBoss { get; init; }
     public long PendingAnomalousEnteredAt { get; init; }
@@ -324,6 +326,8 @@ public record InterceptionAttemptState
     public Dictionary<string, long> QuickClears { get; init; } = [];
     public Dictionary<string, byte[][]> RewardReceipts { get; init; } = [];
 }
+
+public sealed record PendingInterceptionBattle(int Type, int BossId, int TeamNumber, long EnteredAt);
 
 public class WeeklyResetableData
 {
