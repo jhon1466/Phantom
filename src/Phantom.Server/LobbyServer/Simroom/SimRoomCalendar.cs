@@ -31,7 +31,37 @@ internal static class SimRoomCalendar
                 IsSeasonOpen = true
             };
         }
-        // The lobby reads the dates even when Overclock is closed.
+        // Keep local servers playable between configured seasons. Reuse the same
+        // season and sub-season IDs across display windows to preserve records.
+        var data = GameData.Instance;
+        var newestPlayableSeason = data.SimulationRoomBattleEventTable.Values
+            .Where(battle => battle.UseOcMode && data.SimulationRoomOcSeasonTable.ContainsKey(battle.UseSeasonId))
+            .GroupBy(battle => (battle.UseSeasonId, battle.BattleEventGroup))
+            .Where(group => group.Any(battle => battle.EventType == SimulationRoomEvent.BossBattle) &&
+                group.Any(battle => battle.EventType is SimulationRoomEvent.NormalBattle or SimulationRoomEvent.EliteBattle))
+            .Select(group => group.Key.UseSeasonId)
+            .DefaultIfEmpty()
+            .Max();
+
+        if (newestPlayableSeason > 0)
+        {
+            const int weeksPerWindow = 2;
+            var firstMonday = DateTime.UnixEpoch.AddDays(4);
+            var windowLength = TimeSpan.FromDays(7 * weeksPerWindow);
+            long windowIndex = (long)Math.Floor((now.UtcDateTime - firstMonday).TotalDays / windowLength.TotalDays);
+            var windowStart = firstMonday.AddTicks(windowIndex * windowLength.Ticks);
+            return new NetSimRoomOverclockSeasonData
+            {
+                Season = newestPlayableSeason,
+                SubSeason = 1,
+                SeasonWeekCount = weeksPerWindow,
+                SeasonStartDate = Timestamp.FromDateTime(windowStart),
+                SeasonEndDate = Timestamp.FromDateTime(windowStart.Add(windowLength)),
+                IsSeasonOpen = true
+            };
+        }
+
+        // The lobby reads these dates even when no playable game data is loaded.
         return new NetSimRoomOverclockSeasonData
         {
             IsSeasonOpen = false,
