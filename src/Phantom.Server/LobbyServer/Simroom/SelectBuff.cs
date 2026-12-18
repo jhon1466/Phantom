@@ -12,11 +12,11 @@ public class SelectBuff : LobbyMessage
         var user = GetUser();
         ResSelectSimRoomBuff response;
         lock (user)
-            response = Apply(user, request);
+            response = Apply(user, request, ctx!.RequestServices.GetRequiredService<IConfiguration>());
         await WriteDataAsync(response);
     }
 
-    private static ResSelectSimRoomBuff Apply(User user, ReqSelectSimRoomBuff request)
+    private static ResSelectSimRoomBuff Apply(User user, ReqSelectSimRoomBuff request, IConfiguration configuration)
     {
         user.ResetDataIfNeeded();
         var response = new ResSelectSimRoomBuff { Result = SimRoomResult.Reset };
@@ -65,8 +65,17 @@ public class SelectBuff : LobbyMessage
                 roomEvent.Location.Stage == room.Events.Max(entry => entry.Location.Stage))
             {
                 response.Reward = SimRoomHelper.SimRoomReceivedReward(user, room.CurrentDifficulty, room.CurrentChapter);
-                response.RewardByOverclock = SimRoomHelper.SimRoomOverclockReceivedReward(user);
-                SimRoomHelper.UpdateOverclockHighScoreData(user, request.Location);
+                if (room.CurrentSeasonData.IsOverclock)
+                {
+                    var now = DateTimeOffset.UtcNow;
+                    var calendar = SimRoomCalendar.GetActive(configuration, now);
+                    if (calendar.IsSeasonOpen && calendar.Season == room.CurrentSeasonData.CurrentSeason)
+                    {
+                        var periodStart = SimRoomCalendar.GetRewardPeriodStart(calendar, now);
+                        response.RewardByOverclock = SimRoomHelper.SimRoomOverclockReceivedReward(user, periodStart);
+                        SimRoomHelper.UpdateOverclockHighScoreData(user, request.Location, calendar.SubSeason, periodStart, now);
+                    }
+                }
                 user.AddTrigger(Trigger.SimulationRoomClearWithoutCondition, 1);
                 if (room.SimpleMode)
                     room.SimpleBuffSelectionPending = true;

@@ -659,7 +659,7 @@ public static class SimRoomHelper
     /// </summary>
     /// <param name="user">User</param>
     /// <returns>NetRewardData</returns>
-    public static NetRewardData? SimRoomOverclockReceivedReward(User user)
+    public static NetRewardData? SimRoomOverclockReceivedReward(User user, DateTimeOffset periodStart)
     {
         // check if reward is received
         NetRewardData? reward = null;
@@ -670,8 +670,24 @@ public static class SimRoomHelper
         var currentOptionList = currentSeasonData.CurrentOptionList;
         if (currentOptionList is null || currentOptionList.Count == 0) return null;
 
-        var lastHighOption = currentSeasonData.CurrentSeasonHighScore;
-        var lastOptionLevel = lastHighOption?.Season == currentSeasonData.CurrentSeason ? lastHighOption.OptionLevel : 0;
+        long periodStartTicks = periodStart.UtcDateTime.Ticks;
+        var progress = currentSeasonData.RewardProgress;
+        int lastOptionLevel = 0;
+        if (progress is not null)
+        {
+            if (progress.Season == currentSeasonData.CurrentSeason && progress.PeriodStartTicks == periodStartTicks)
+                lastOptionLevel = progress.HighestClaimedLevel;
+        }
+        else
+        {
+            // Older saves used the season record as the reward limit.
+            var legacyScore = currentSeasonData.CurrentSeasonHighScore;
+            if (legacyScore.Season == currentSeasonData.CurrentSeason &&
+                legacyScore.CreatedAt?.ToDateTimeOffset() >= periodStart)
+                lastOptionLevel = legacyScore.OptionLevel;
+
+            currentSeasonData.RewardProgress = new(currentSeasonData.CurrentSeason, periodStartTicks, lastOptionLevel);
+        }
 
         var currentSeasonRecord = GameData.Instance.SimulationRoomOcSeasonTable.Values
             .FirstOrDefault(x => x.Id == currentSeasonData.CurrentSeason);
@@ -719,6 +735,7 @@ public static class SimRoomHelper
         {
             RewardUtils.AddSingleObject(user, ref reward, item.RewardId, item.RewardType, item.RewardValue);
         }
+        currentSeasonData.RewardProgress = new(currentSeasonData.CurrentSeason, periodStartTicks, currentOptionLevel);
         return reward;
     }
 
@@ -774,7 +791,8 @@ public static class SimRoomHelper
         }
     }
 
-    public static void UpdateOverclockHighScoreData(User user, NetSimRoomEventLocationInfo location)
+    public static void UpdateOverclockHighScoreData(User user, NetSimRoomEventLocationInfo location,
+        int subSeason, DateTimeOffset periodStart, DateTimeOffset now)
     {
         var room = user.ResetableData.SimRoomData;
         var season = room.CurrentSeasonData;
@@ -790,15 +808,17 @@ public static class SimRoomHelper
         var score = new OverclockHighScoreData
         {
             Season = season.CurrentSeason,
-            SubSeason = season.CurrentSubSeason,
+            SubSeason = subSeason,
             OptionList = [.. season.CurrentOptionList],
             OptionLevel = level,
-            CreatedAt = DateTime.UtcNow.ToTimestamp()
+            CreatedAt = Timestamp.FromDateTimeOffset(now)
         };
         if (season.CurrentSeasonHighScore.Season != score.Season || level >= season.CurrentSeasonHighScore.OptionLevel)
             season.CurrentSeasonHighScore = score;
         if (season.CurrentSubSeasonHighScore.Season != score.Season ||
-            season.CurrentSubSeasonHighScore.SubSeason != score.SubSeason || level >= season.CurrentSubSeasonHighScore.OptionLevel)
+            season.CurrentSubSeasonHighScore.SubSeason != score.SubSeason ||
+            !(season.CurrentSubSeasonHighScore.CreatedAt?.ToDateTimeOffset() >= periodStart) ||
+            level >= season.CurrentSubSeasonHighScore.OptionLevel)
             season.CurrentSubSeasonHighScore = score;
         if (level >= 50)
             season.HasClearedLevel50 = true;

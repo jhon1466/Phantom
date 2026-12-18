@@ -235,7 +235,10 @@ public class OverclockData
     public OverclockHighScoreData CurrentSeasonHighScore { get; set; } = new();
     public OverclockHighScoreData CurrentSubSeasonHighScore { get; set; } = new();
     public OverclockHighScoreData LatestOption { get; set; } = new();
+    public OverclockRewardProgress? RewardProgress { get; set; }
 }
+public sealed record OverclockRewardProgress(int Season, long PeriodStartTicks, int HighestClaimedLevel);
+
 public class OverclockHighScoreData
 {
     public int Season { get; set; }

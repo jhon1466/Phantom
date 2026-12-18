@@ -5,6 +5,9 @@ namespace Phantom.Server.LobbyServer.Simroom;
 
 internal static class SimRoomCalendar
 {
+    private const int WeeksPerRewardPeriod = 2;
+    private static readonly TimeSpan RewardPeriod = TimeSpan.FromDays(7 * WeeksPerRewardPeriod);
+
     public static NetSimRoomOverclockSeasonData GetActive(IConfiguration configuration, DateTimeOffset now)
     {
         foreach (var window in configuration.GetSection("SimulationRoom:OverclockSeasons").GetChildren())
@@ -18,9 +21,7 @@ internal static class SimRoomCalendar
                 now < start || now >= end)
                 continue;
 
-            int weeks = int.TryParse(window["WeeksPerSubSeason"], out int configuredWeeks) && configuredWeeks > 0
-                ? configuredWeeks : 2;
-            int subSeason = 1 + (int)((now - start).TotalDays / (7d * weeks));
+            int subSeason = 1 + (int)((now - start).Ticks / RewardPeriod.Ticks);
             return new NetSimRoomOverclockSeasonData
             {
                 Season = season,
@@ -45,18 +46,15 @@ internal static class SimRoomCalendar
 
         if (newestPlayableSeason > 0)
         {
-            const int weeksPerWindow = 2;
             var firstMonday = DateTime.UnixEpoch.AddDays(4);
-            var windowLength = TimeSpan.FromDays(7 * weeksPerWindow);
-            long windowIndex = (long)Math.Floor((now.UtcDateTime - firstMonday).TotalDays / windowLength.TotalDays);
-            var windowStart = firstMonday.AddTicks(windowIndex * windowLength.Ticks);
+            var windowStart = GetPeriodStart(firstMonday, now);
             return new NetSimRoomOverclockSeasonData
             {
                 Season = newestPlayableSeason,
                 SubSeason = 1,
-                SeasonWeekCount = weeksPerWindow,
-                SeasonStartDate = Timestamp.FromDateTime(windowStart),
-                SeasonEndDate = Timestamp.FromDateTime(windowStart.Add(windowLength)),
+                SeasonWeekCount = WeeksPerRewardPeriod,
+                SeasonStartDate = Timestamp.FromDateTimeOffset(windowStart),
+                SeasonEndDate = Timestamp.FromDateTimeOffset(windowStart.Add(RewardPeriod)),
                 IsSeasonOpen = true
             };
         }
@@ -68,6 +66,18 @@ internal static class SimRoomCalendar
             SeasonStartDate = Timestamp.FromDateTime(DateTime.UnixEpoch),
             SeasonEndDate = Timestamp.FromDateTime(DateTime.UnixEpoch)
         };
+    }
+
+    public static DateTimeOffset GetRewardPeriodStart(NetSimRoomOverclockSeasonData calendar, DateTimeOffset now) =>
+        GetPeriodStart(calendar.SeasonStartDate.ToDateTimeOffset(), now);
+
+    private static DateTimeOffset GetPeriodStart(DateTimeOffset anchor, DateTimeOffset now)
+    {
+        long elapsed = (now - anchor).Ticks;
+        long offset = elapsed % RewardPeriod.Ticks;
+        if (offset < 0)
+            offset += RewardPeriod.Ticks;
+        return now.AddTicks(-offset);
     }
 
     public static bool OptionsMatch(int season, IEnumerable<int> optionIds)

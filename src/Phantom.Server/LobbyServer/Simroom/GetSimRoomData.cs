@@ -168,11 +168,13 @@ public class GetSimRoomData : LobbyMessage
     private NetSimRoomOverclockData GetOverclockData(User user)
     {
         var currentSeasonData = user.ResetableData.SimRoomData.CurrentSeasonData;
-        var calendar = SimRoomCalendar.GetActive(ctx!.RequestServices.GetRequiredService<IConfiguration>(), DateTimeOffset.UtcNow);
+        var now = DateTimeOffset.UtcNow;
+        var calendar = SimRoomCalendar.GetActive(ctx!.RequestServices.GetRequiredService<IConfiguration>(), now);
         var seasonScore = calendar.IsSeasonOpen && currentSeasonData.CurrentSeasonHighScore.Season == calendar.Season
             ? currentSeasonData.CurrentSeasonHighScore : new OverclockHighScoreData();
         var subSeasonScore = currentSeasonData.CurrentSubSeasonHighScore;
-        if (!calendar.IsSeasonOpen || subSeasonScore.Season != calendar.Season || subSeasonScore.SubSeason != calendar.SubSeason)
+        if (!calendar.IsSeasonOpen || subSeasonScore.Season != calendar.Season || subSeasonScore.SubSeason != calendar.SubSeason ||
+            !(subSeasonScore.CreatedAt?.ToDateTimeOffset() >= SimRoomCalendar.GetRewardPeriodStart(calendar, now)))
             subSeasonScore = new OverclockHighScoreData();
 
         var netOverclockData = new NetSimRoomOverclockData
