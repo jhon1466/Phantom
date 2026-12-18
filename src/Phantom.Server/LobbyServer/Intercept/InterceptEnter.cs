@@ -25,7 +25,10 @@ public class EnterInterceptData : LobbyMessage
                 (state.PendingNormalBattle is null || enteredAt > state.PendingNormalBattle.EnteredAt) &&
                 IsConfiguredBoss(req.Intercept, req.InterceptId))
             {
-                var battle = new PendingInterceptionBattle(req.Intercept, req.InterceptId, req.TeamNumber, enteredAt);
+                var battle = new PendingInterceptionBattle(req.Intercept, req.InterceptId, req.TeamNumber, enteredAt)
+                {
+                    Slots = InterceptionHistory.CaptureTeam(user, req.Intercept, req.TeamNumber)
+                };
                 var trigger = new TriggerModelNew
                 {
                     UserId = user.ID,
@@ -34,7 +37,7 @@ public class EnterInterceptData : LobbyMessage
                     CreatedAt = TriggerModelNew.GetStoredTimestamp(DateTime.UtcNow)
                 };
                 JsonDb.SaveInterception(user, state with { PendingNormalBattle = battle },
-                    daily.InterceptionTickets, null, trigger);
+                    daily.InterceptionTickets, triggers: [trigger]);
                 MessengerMessageCreator.OnTriggerAdded(user, trigger, logToConsole: false);
             }
         }

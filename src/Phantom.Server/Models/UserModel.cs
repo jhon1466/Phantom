@@ -160,6 +160,7 @@ public class User
     public Dictionary<int, UnlockData> ContentsOpenUnlocked { get; set; } = [];
 
     public List<NetStageClearInfo> StageClearHistorys { get; set; } = [];
+    public InterceptionClearHistory[] InterceptionHistory { get; set; } = [];
 
     public List<BadgeModel> Badges { get; set; } = [];
 
