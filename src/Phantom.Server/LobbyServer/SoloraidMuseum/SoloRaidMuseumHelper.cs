@@ -103,10 +103,39 @@ internal static class SoloRaidMuseumHelper
                     CurrentUserData = profile,
                 };
             }));
+            AddMissingMissionRankReferences(stage, pastRanking);
             response.PastRankingList.Add(pastRanking);
         }
 
         return response;
+    }
+
+    private static void AddMissingMissionRankReferences(MuseumStageRecord_Raw stage, NetSoloRaidMuseumStagePastRanking ranking)
+    {
+        // The mission screen looks up these exact ranks in the group response.
+        // On a small leaderboard, supply only the missing damage references, without player data.
+        var presentRanks = ranking.RankerRankingList.Select(entry => entry.Ranking).ToHashSet();
+        var rankMissions = GameData.Instance.MuseumMissionTable.Values
+            .Where(mission => mission.StageId == stage.Id &&
+                mission.ModeType == MuseumStageModeType.Challenge &&
+                mission.ConditionType == MuseumMissionConditionType.GetTotalDamageRanker)
+            .OrderBy(mission => mission.ConditionValue);
+        var commonHp = GameData.Instance.MuseumCommonStageHpGroupTable.Values
+            .Where(entry => entry.Group == stage.SoloRaidStageHpGroup)
+            .Sum(entry => entry.HpValue);
+
+        foreach (var mission in rankMissions)
+        {
+            if (!presentRanks.Add(mission.ConditionValue))
+                continue;
+
+            // The client subtracts the common waves' HP when displaying the mission target.
+            ranking.RankerRankingList.Add(new NetSoloRaidMuseumRankerRankingData
+            {
+                Ranking = mission.ConditionValue,
+                Damage = commonHp + MissionTargetValue(mission),
+            });
+        }
     }
 
     public static ResGetSoloRaidMuseumMission GetMissions(User user, int stageId)
