@@ -237,7 +237,10 @@ public class OverclockData
     public OverclockHighScoreData LatestOption { get; set; } = new();
     public OverclockRewardProgress? RewardProgress { get; set; }
 }
-public sealed record OverclockRewardProgress(int Season, long PeriodStartTicks, int HighestClaimedLevel);
+public sealed record OverclockRewardProgress(int Season, long PeriodStartTicks, int HighestClaimedLevel)
+{
+    public Dictionary<int, int> BoostClaimedLevels { get; init; } = [];
+}
 
 public class OverclockHighScoreData
 {

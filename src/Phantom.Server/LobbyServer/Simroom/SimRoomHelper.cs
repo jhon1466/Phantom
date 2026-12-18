@@ -659,20 +659,19 @@ public static class SimRoomHelper
     /// </summary>
     /// <param name="user">User</param>
     /// <returns>NetRewardData</returns>
-    public static NetRewardData? SimRoomOverclockReceivedReward(User user, DateTimeOffset periodStart)
+    public static (NetRewardData? Base, NetRewardData? Boost) SimRoomOverclockReceivedReward(User user, DateTimeOffset periodStart)
     {
-        // check if reward is received
-        NetRewardData? reward = null;
         var currentSeasonData = user.ResetableData.SimRoomData.CurrentSeasonData;
-        if (currentSeasonData is null) return null;
-        if (!currentSeasonData.IsOverclock) return null;
-
-        var currentOptionList = currentSeasonData.CurrentOptionList;
-        if (currentOptionList is null || currentOptionList.Count == 0) return null;
+        var data = GameData.Instance;
+        if (!currentSeasonData.IsOverclock ||
+            !data.SimulationRoomOcSeasonTable.TryGetValue(currentSeasonData.CurrentSeason, out var season) ||
+            season.OverclockLevelGroup <= 0)
+            return default;
 
         long periodStartTicks = periodStart.UtcDateTime.Ticks;
         var progress = currentSeasonData.RewardProgress;
         int lastOptionLevel = 0;
+        Dictionary<int, int> boostClaimedLevels = [];
         if (progress is not null)
         {
             var periodScore = currentSeasonData.CurrentSubSeasonHighScore;
@@ -684,9 +683,8 @@ public static class SimRoomHelper
             if (progress.Season == currentSeasonData.CurrentSeason &&
                 (progress.PeriodStartTicks >= periodStartTicks || claimedUnderOldCalendar))
             {
-                // Preserve claims already recorded in the newly aligned period.
                 lastOptionLevel = progress.HighestClaimedLevel;
-                currentSeasonData.RewardProgress = progress with { PeriodStartTicks = periodStartTicks };
+                boostClaimedLevels = new(progress.BoostClaimedLevels);
             }
         }
         else
@@ -696,57 +694,87 @@ public static class SimRoomHelper
             if (legacyScore.Season == currentSeasonData.CurrentSeason &&
                 legacyScore.CreatedAt?.ToDateTimeOffset() >= periodStart)
                 lastOptionLevel = legacyScore.OptionLevel;
-
-            currentSeasonData.RewardProgress = new(currentSeasonData.CurrentSeason, periodStartTicks, lastOptionLevel);
         }
 
-        var currentSeasonRecord = GameData.Instance.SimulationRoomOcSeasonTable.Values
-            .FirstOrDefault(x => x.Id == currentSeasonData.CurrentSeason);
-        if (currentSeasonRecord is null) return null;
-
-        var currentOptionRecords = GameData.Instance.SimulationRoomOcOptionTable.Values
-            .Where(x => currentOptionList.Contains(x.Id)).ToList();
-
-        if (currentOptionRecords.Count == 0) return null;
-        var currentOptionLevel = currentOptionRecords.Sum(x => x.OptionOverclockLevel);
-
-        // Update User Latest Option
+        var currentOptionList = currentSeasonData.CurrentOptionList;
+        int currentOptionLevel = GetOverclockOptions(currentOptionList).Sum(option => option.OptionOverclockLevel);
         if (currentOptionLevel > 0)
         {
-            user.ResetableData.SimRoomData.CurrentSeasonData.LatestOption = new OverclockHighScoreData()
+            currentSeasonData.LatestOption = new()
             {
                 Season = currentSeasonData.CurrentSeason,
                 OptionLevel = currentOptionLevel,
-                OptionList = currentOptionList
+                OptionList = [.. currentOptionList]
             };
         }
 
-        if (currentOptionLevel <= lastOptionLevel) return null;
-        if (currentSeasonRecord.OverclockLevelGroup <= 0) return null;
+        var baseTiers = data.SimulationRoomOcLevelTable.Values
+            .Where(tier => tier.GroupId == season.OverclockLevelGroup && tier.RewardId > 0)
+            .Select(tier => (tier.OverclockLevel, tier.RewardId));
+        List<Reward_Data> baseItems = [];
+        int baseClaimedLevel = CollectOverclockRewardTiers(baseTiers, lastOptionLevel, currentOptionLevel, ref baseItems);
 
-        // get all oc level records for the current season and option level
-        var ocLevelRecords = GameData.Instance.SimulationRoomOcLevelTable.Values
-            .Where(x => x.GroupId == currentSeasonRecord.OverclockLevelGroup
-                && x.OverclockLevel <= currentOptionLevel
-                && x.OverclockLevel > lastOptionLevel
-                && x.RewardId > 0).ToList();
-
-        if (ocLevelRecords == null || ocLevelRecords.Count == 0) return null;
-
-        reward = new NetRewardData();
-
-        List<Reward_Data> IncrementalRewards = [];
-
-        foreach (var ocLevel in ocLevelRecords)
+        List<Reward_Data> boostItems = [];
+        if (user.SynchroDeviceUpgraded)
         {
-            CalculateIncrementalReward(ref IncrementalRewards, ocLevel.RewardId);
+            int synchroLevel = user.GetSynchroLevel();
+            var boostGroups = data.BoostManagerTable.Values
+                .Where(boost => boost.RewardPopupType == BoostManagerRewardPopupType.SimulationRoomOcReward &&
+                    synchroLevel >= boost.RequiredLevel)
+                .Select(boost => boost.BuffGroupId)
+                .Distinct();
+            foreach (int groupId in boostGroups)
+            {
+                var boostTiers = data.BoostBuffTable.Values
+                    .Where(buff => buff.GroupId == groupId && buff.ConditionType == BoostBuffConditionType.SimulationRoomOcReward)
+                    .Select(buff => (buff.ConditionId, buff.ConditionValue));
+                int previousLevel = boostClaimedLevels.GetValueOrDefault(groupId);
+                int claimedLevel = CollectOverclockRewardTiers(boostTiers, previousLevel, baseClaimedLevel, ref boostItems);
+                if (claimedLevel > previousLevel)
+                    boostClaimedLevels[groupId] = claimedLevel;
+            }
         }
 
-        foreach (var item in IncrementalRewards)
+        var baseReward = GrantOverclockItems(user, baseItems);
+        var boostReward = GrantOverclockItems(user, boostItems);
+        currentSeasonData.RewardProgress = new(currentSeasonData.CurrentSeason, periodStartTicks, baseClaimedLevel)
         {
+            BoostClaimedLevels = boostClaimedLevels
+        };
+        return (baseReward, boostReward);
+    }
+
+    private static int CollectOverclockRewardTiers(IEnumerable<(int Level, int RewardId)> tiers,
+        int claimedLevel, int clearedLevel, ref List<Reward_Data> items)
+    {
+        int lastClaimedLevel = claimedLevel;
+        foreach (var tier in tiers.Where(tier => tier.Level > claimedLevel && tier.Level <= clearedLevel)
+            .GroupBy(tier => tier.Level).OrderBy(tier => tier.Key))
+        {
+            foreach (var entry in tier)
+            {
+                var reward = GameData.Instance.GetRewardTableEntry(entry.RewardId);
+                if (reward?.Rewards is not { Length: > 0 } ||
+                    !reward.Rewards.Any(item => item is not null && item.RewardValue > 0 && item.RewardType != RewardType.None))
+                {
+                    // Keep the checkpoint below the missing tier so it can be claimed later.
+                    log.Warn($"Overclock reward {entry.RewardId} at Core Ratio {tier.Key} is missing or empty.");
+                    return lastClaimedLevel;
+                }
+            }
+            foreach (var entry in tier)
+                CalculateIncrementalReward(ref items, entry.RewardId);
+            lastClaimedLevel = tier.Key;
+        }
+        return lastClaimedLevel;
+    }
+
+    private static NetRewardData? GrantOverclockItems(User user, List<Reward_Data> items)
+    {
+        if (items.Count == 0) return null;
+        var reward = new NetRewardData();
+        foreach (var item in items)
             RewardUtils.AddSingleObject(user, ref reward, item.RewardId, item.RewardType, item.RewardValue);
-        }
-        currentSeasonData.RewardProgress = new(currentSeasonData.CurrentSeason, periodStartTicks, currentOptionLevel);
         return reward;
     }
 
