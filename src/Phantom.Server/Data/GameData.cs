@@ -184,6 +184,9 @@ public class GameData
     [LoadRecord("LiveWallpaperTable.json", "Id")]
     public readonly Dictionary<int, LiveWallpaperRecord> LiveWallpaperTable = [];
 
+    [LoadRecord("LobbyDecoBackgroundTable.json", "Id")]
+    public readonly Dictionary<int, LobbyDecoBackgroundRecord_Raw> LobbyDecoBackgroundTable = [];
+
     [LoadRecord("SDLobbyTable.json", "Id")]
     public readonly Dictionary<int, SDLobbyRecord_Raw> SDLobbyRecords = [];
 
