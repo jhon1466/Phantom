@@ -12,16 +12,21 @@ public class SetDamagePractice : LobbyMessage
         var user = GetUser();
         ResSetSoloRaidPracticeDamage response = new();
 
-        try
+        lock (user)
         {
-            SoloRaidHelper.SetDamagePractice(user, ref response, req);
-        }
-        catch (Exception ex)
-        {
-            Logging.WriteLine($"SetDamagePractice Error: {ex.Message}", LogType.Error);
+            try
+            {
+                SoloRaidHelper.SetDamagePractice(user, ref response, req);
+            }
+            catch (Exception ex)
+            {
+                response.PeriodResult = SoloRaidPeriodResult.Failure;
+                Logging.WriteLine($"SetDamagePractice Error: {ex.Message}", LogType.Error);
+            }
+
+            JsonDb.Save();
         }
 
-        JsonDb.Save();
         await WriteDataAsync(response);
     }
 }

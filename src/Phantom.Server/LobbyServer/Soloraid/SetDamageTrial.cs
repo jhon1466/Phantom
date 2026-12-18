@@ -14,16 +14,21 @@ public class SetDamageTrial : LobbyMessage
 
         ResSetSoloRaidTrialDamage response = new();
 
-        try
+        lock (user)
         {
-            SoloRaidHelper.SetDamageTrial(user, ref response, req);
-        }
-        catch (Exception ex)
-        {
-            Logging.WriteLine($"SetDamageTrial Error: {ex.Message}", LogType.Error);
+            try
+            {
+                SoloRaidHelper.SetDamageTrial(user, ref response, req);
+            }
+            catch (Exception ex)
+            {
+                response.PeriodResult = SoloRaidPeriodResult.Failure;
+                Logging.WriteLine($"SetDamageTrial Error: {ex.Message}", LogType.Error);
+            }
+
+            JsonDb.Save();
         }
 
-        JsonDb.Save();
         await WriteDataAsync(response);
     }
 }
