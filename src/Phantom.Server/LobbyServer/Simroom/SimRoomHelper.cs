@@ -10,7 +10,6 @@ namespace Phantom.Server.LobbyServer.Simroom;
 public static class SimRoomHelper
 {
     private static readonly ILog log = LogManager.GetLogger(typeof(SimRoomHelper));
-    private static readonly Random _rand = new();
 
     /// <summary>
     /// Get SimRoomEvent By User or DifficultyId and ChapterId
@@ -26,27 +25,18 @@ public static class SimRoomHelper
     List<int>? overclockOptionList = null, int overclockSeason = 0, int overclockSubSeason = 0)
     {
 
-        bool isOverclock = overclockOptionList is not null && overclockOptionList.Count > 0 && overclockSeason > 0 && overclockSubSeason > 0;
+        bool isOverclock = overclockSeason > 0 && overclockSubSeason > 0;
 
         List<NetSimRoomEvent> netSimRooms = [];
-        var currentOCData = user.ResetableData.SimRoomData.CurrentSeasonData;
         int currentDifficulty = user.ResetableData.SimRoomData.CurrentDifficulty;
         int currentChapter = user.ResetableData.SimRoomData.CurrentChapter;
-        int currentOCSeason = currentOCData.CurrentSeason;
-        int currentOCSubSeason = currentOCData.CurrentSubSeason;
-        List<int> currentOCList = currentOCData.CurrentOptionList;
+        int currentOCSeason = isOverclock ? overclockSeason : 0;
 
         if (difficultyId > 0) currentDifficulty = difficultyId;
         if (chapterId > 0) currentChapter = chapterId;
-        if (isOverclock)
-        {
-            currentOCSeason = overclockSeason;
-            currentOCSubSeason = overclockSubSeason;
-            currentOCList = overclockOptionList ?? [];
-        }
 
         var events = user.ResetableData.SimRoomData.Events;
-        if (events.Count > 1)
+        if (events.Count > 0)
         {
             return [.. events.Select(MToNet)];
         }
@@ -64,16 +54,30 @@ public static class SimRoomHelper
 
         int battleEventGroup = GetBattleEventGroup(overclockOptionList, isOverclock);
         bool isHardBattle = GetIsHardBattle(overclockOptionList, isOverclock);
+        var battlePool = simRoomBattleEventRecords.Where(record => isOverclock
+            ? record.UseOcMode && record.UseSeasonId == currentOCSeason
+            : !record.UseOcMode &&
+                MatchesCondition(record.DifficultyConditionType, record.DifficultyConditionValue, simRoomChapter.DifficultyId) &&
+                MatchesCondition(record.ChapterConditionType, record.ChapterConditionValue, simRoomChapter.Chapter))
+            .ToList();
+        if (isOverclock)
+        {
+            if (battleEventGroup == 0 && !battlePool.Any(record => record.BattleEventGroup == 0))
+                battleEventGroup = battlePool.Select(record => record.BattleEventGroup).DefaultIfEmpty().Min();
+            battlePool.RemoveAll(record => record.BattleEventGroup != battleEventGroup);
+        }
+        buffPreviewRecords.RemoveAll(preview => !battlePool.Any(record => record.EventType == preview.EventType));
 
         for (int i = 1; i <= simRoomChapter.StageValue; i++)
         {
             if (i == simRoomChapter.StageValue) // BossBattle
             {
-                var battleBuffPreviews = GameData.Instance.SimulationRoomBuffPreviewTable.Values.Where(x =>
+                var battleBuffPreviews = buffPreviewRecords.Where(x =>
                     x.EventType is SimulationRoomEvent.BossBattle).ToList();
                 var randomBuffPreview = GetRandomItems(battleBuffPreviews, 1);
-                var simRoomBattleEvent = CreateSimRoomBattleEvent(simRoomChapter, i, 1, simRoomBattleEventRecords, randomBuffPreview[0],
-                    overclockSeason: currentOCSeason, battleEventGroup: battleEventGroup, isOverclock);
+                if (randomBuffPreview.Count == 0)
+                    return [];
+                var simRoomBattleEvent = CreateSimRoomBattleEvent(simRoomChapter, i, 1, battlePool, randomBuffPreview[0]);
                 events.Add(NetToM(simRoomBattleEvent));
                 netSimRooms.Add(simRoomBattleEvent);
             }
@@ -152,17 +156,15 @@ public static class SimRoomHelper
                 {
                     order += 1;
                     var simRoomBattleEvent = CreateSimRoomBattleEvent(chapter: simRoomChapter, stage: i, order: order,
-                     simRoomBattleEventRecords, simRoomBuffPreview, overclockSeason: currentOCSeason, battleEventGroup: battleEventGroup, isOverclock);
+                        battlePool, simRoomBuffPreview);
                     events.Add(NetToM(simRoomBattleEvent));
                     netSimRooms.Add(simRoomBattleEvent);
                 }
             }
         }
-        user.AddTrigger(Trigger.SimulationRoomStart, value: 1);
-        user.AddTrigger(Trigger.SimulationRoomClearCount1Only, value: 1);
-        user.AddTrigger(Trigger.SimulationRoomClearWithoutCondition, value: 1);
-        user.ResetableData.SimRoomData.Events = events;
-        JsonDb.Save();
+        if (events.Any(entry => entry.EventCase == (int)NetSimRoomEvent.EventOneofCase.Battle && entry.Battle.Id <= 0) ||
+            events.GroupBy(entry => entry.Location.Stage).Count() != simRoomChapter.StageValue)
+            return [];
         return netSimRooms;
     }
 
@@ -179,6 +181,8 @@ public static class SimRoomHelper
         if (simRoomEventIndex > -1)
         {
             var simRoomEvent = events[simRoomEventIndex];
+            if (simRoomEvent.Battle.BuffOptions.Count > 0)
+                return [.. simRoomEvent.Battle.BuffOptions];
             if (GameData.Instance.SimulationRoomBuffPreviewTable.TryGetValue(simRoomEvent.Battle.BuffPreviewId, out var buffPreview))
             {
                 log.Debug($"SimRoomBuffPreview: {JsonConvert.SerializeObject(buffPreview)}");
@@ -206,6 +210,8 @@ public static class SimRoomHelper
                 {
                     log.Warn($"Not Implement SimulationRoomBuffPreview.PreviewType: {buffPreview.PreviewType}");
                 }
+                var room = user.ResetableData.SimRoomData;
+                buffRecords.RemoveAll(buff => room.Buffs.Contains(buff.Id) || room.LegacyBuffs.Contains(buff.Id));
                 if (buffRecords.Count > 0)
                 {
                     var selectedBuffs = buffRecords.GetRandomItems(3);
@@ -283,7 +289,7 @@ public static class SimRoomHelper
         // If the number of requests exceeds the list length, retrieve all.
         count = Math.Min(count, list.Count);
 
-        return [.. list.OrderBy(x => _rand.Next()).Take(count)];
+        return [.. list.OrderBy(_ => Random.Shared.Next()).Take(count)];
     }
 
     /// <summary>
@@ -296,8 +302,7 @@ public static class SimRoomHelper
     /// <param name="randomBuffPreview"></param>
     /// <returns>NetSimRoomEvent</returns>
     private static NetSimRoomEvent CreateSimRoomBattleEvent(SimulationRoomChapterRecord chapter, int stage, int order,
-        List<SimulationRoomBattleEventRecord> simRoomBattleEventRecords, SimulationRoomBuffPreviewRecord randomBuffPreview,
-        int overclockSeason = 0, int battleEventGroup = 0, bool isOverclock = false)
+        List<SimulationRoomBattleEventRecord> simRoomBattleEventRecords, SimulationRoomBuffPreviewRecord randomBuffPreview)
     {
         var simRoomEvent = new NetSimRoomEvent();
         var location = new NetSimRoomEventLocationInfo();
@@ -306,17 +311,7 @@ public static class SimRoomHelper
         location.Chapter = chapter.Chapter;
         location.Stage = stage;
         location.Order = order;
-        var simRoomBuffPreviewBattleEvents = simRoomBattleEventRecords.FindAll(x =>
-            x.EventType == randomBuffPreview.EventType
-            && x.DifficultyConditionValue <= chapter.DifficultyId
-            && x.UseOcMode == false);
-        if (isOverclock)
-        {
-            simRoomBuffPreviewBattleEvents = simRoomBattleEventRecords.FindAll(x =>
-                x.EventType == randomBuffPreview.EventType
-                && x.UseOcMode == true && x.UseSeasonId == overclockSeason
-                && x.BattleEventGroup == battleEventGroup);
-        }
+        var simRoomBuffPreviewBattleEvents = simRoomBattleEventRecords.FindAll(x => x.EventType == randomBuffPreview.EventType);
         log.Debug($"EventType: {randomBuffPreview.EventType}, SimRoomBattleEventRecord Count: {simRoomBuffPreviewBattleEvents.Count}");
         var randomBattleEvents = GetRandomItems(simRoomBuffPreviewBattleEvents, 1);
         foreach (var battleEvent in randomBattleEvents)
@@ -331,6 +326,9 @@ public static class SimRoomHelper
         log.Debug($"stage: {stage}, NetSimRoomEvent: {JsonConvert.SerializeObject(simRoomEvent)}");
         return simRoomEvent;
     }
+
+    private static bool MatchesCondition(SimulationRoomConditionType type, int value, int actual) =>
+        value <= 0 || (type == SimulationRoomConditionType.Select ? value == actual : value <= actual);
 
     public static NetSimRoomEvent MToNet(SimRoomEvent simRoomEvent)
     {
@@ -472,34 +470,21 @@ public static class SimRoomHelper
 
     public static int GetBattleEventGroup(List<int>? overclockOptionList = null, bool isOverclock = false)
     {
-        // TODO: Implement battle event group logic
-        if (!isOverclock) return 0;
-        if (overclockOptionList is null || overclockOptionList.Count == 0) return 0;
-        var simRoomOcOptionRecords = GameData.Instance.SimulationRoomOcOptionTable.Values.Where(x =>
-        overclockOptionList.Contains(x.Id)).ToList();
-        if (simRoomOcOptionRecords is null || simRoomOcOptionRecords.Count == 0) return 0;
-        foreach (var item in simRoomOcOptionRecords.FindAll(x => x.OptionData.Count > 0))
-        {
-            var optionData = item.OptionData.Find(x => x.OptionFunction == SimulationRoomOcOptionFunction.BattleEventGroupChange);
-            if (optionData is not null) return optionData.OptionValue;
-        }
-        return 0;
+        return !isOverclock ? 0 : GetOverclockOptions(overclockOptionList)
+            .SelectMany(option => option.OptionData ?? [])
+            .Where(effect => effect.OptionFunction == SimulationRoomOcOptionFunction.BattleEventGroupChange)
+            .Select(effect => effect.OptionValue).FirstOrDefault();
     }
 
     public static bool GetIsHardBattle(List<int>? overclockOptionList = null, bool isOverclock = false)
     {
-        // TODO: Implement hard battle check logic
-        if (!isOverclock) return false;
-        if (overclockOptionList is null || overclockOptionList.Count == 0) return false;
-        var simRoomOcOptionRecords = GameData.Instance.SimulationRoomOcOptionTable.Values.Where(x =>
-        overclockOptionList.Contains(x.Id)).ToList();
-        if (simRoomOcOptionRecords is null || simRoomOcOptionRecords.Count == 0) return false;
-        foreach (var item in simRoomOcOptionRecords)
-        {
-            if (item.OptionNameLocalkey.EndsWith("_HARD_BATTLE_ONLY")) return true;
-        }
-        return false;
+        return isOverclock && GetOverclockOptions(overclockOptionList).Any(option =>
+            option.OptionNameLocalkey?.EndsWith("_HARD_BATTLE_ONLY", StringComparison.OrdinalIgnoreCase) == true);
     }
+
+    private static IEnumerable<SimulationRoomOverclockOptionRecord> GetOverclockOptions(List<int>? ids) =>
+        GameData.Instance.SimulationRoomOcOptionTable.Values.Where(option => ids?.Contains(option.Id) == true)
+            .OrderByDescending(option => option.OptionChangeOrder).ThenBy(option => option.Id);
 
     /// <summary>
     /// Update User SimRoomEvent Events
@@ -598,7 +583,7 @@ public static class SimRoomHelper
 
         foreach (var slot in team.Slots)
         {
-            if (!existingHpsDict.ContainsKey(slot.Value))
+            if (slot.Value > 0 && !existingHpsDict.ContainsKey(slot.Value))
             {
                 existingHpsDict[slot.Value] = new SimRoomCharacterHp { Csn = slot.Value, Hp = hpValue };
             }
@@ -622,7 +607,7 @@ public static class SimRoomHelper
         {
             // get all chapter records for the current difficulty
             var chapterRecords = GameData.Instance.SimulationRoomChapterTable.Values
-                .Where(x => x.DifficultyId <= difficultyId);
+                .Where(x => x.DifficultyId < difficultyId || (x.DifficultyId == difficultyId && x.Chapter <= chapterId));
 
             if (chapterRecords.Any())
             {
@@ -686,7 +671,7 @@ public static class SimRoomHelper
         if (currentOptionList is null || currentOptionList.Count == 0) return null;
 
         var lastHighOption = currentSeasonData.CurrentSeasonHighScore;
-        var lastOptionLevel = lastHighOption?.OptionLevel ?? 0;
+        var lastOptionLevel = lastHighOption?.Season == currentSeasonData.CurrentSeason ? lastHighOption.OptionLevel : 0;
 
         var currentSeasonRecord = GameData.Instance.SimulationRoomOcSeasonTable.Values
             .FirstOrDefault(x => x.Id == currentSeasonData.CurrentSeason);
@@ -696,7 +681,7 @@ public static class SimRoomHelper
             .Where(x => currentOptionList.Contains(x.Id)).ToList();
 
         if (currentOptionRecords.Count == 0) return null;
-        var currentOptionLevel = currentOptionRecords.Max(x => x.OptionOverclockLevel);
+        var currentOptionLevel = currentOptionRecords.Sum(x => x.OptionOverclockLevel);
 
         // Update User Latest Option
         if (currentOptionLevel > 0)
@@ -771,14 +756,19 @@ public static class SimRoomHelper
             foreach (var rewardItem in rewardRecord.Rewards.Where(x => x is not null && x.RewardValue > 0))
             {
                 // If reward already exists, increment its value, otherwise add it to the list
-                var rewardIndex = IncrementalRewards.FindIndex(x => x.RewardId == rewardItem.RewardId);
+                var rewardIndex = IncrementalRewards.FindIndex(x => x.RewardId == rewardItem.RewardId && x.RewardType == rewardItem.RewardType);
                 if (rewardIndex > -1)
                 {
                     IncrementalRewards[rewardIndex].RewardValue = IncrementalRewards[rewardIndex].RewardValue + rewardItem.RewardValue;
                 }
                 else
                 {
-                    IncrementalRewards.Add(rewardItem);
+                    IncrementalRewards.Add(new Reward_Data
+                    {
+                        RewardId = rewardItem.RewardId,
+                        RewardType = rewardItem.RewardType,
+                        RewardValue = rewardItem.RewardValue
+                    });
                 }
             }
         }
@@ -786,95 +776,31 @@ public static class SimRoomHelper
 
     public static void UpdateOverclockHighScoreData(User user, NetSimRoomEventLocationInfo location)
     {
-        var currentSeasonData = user.ResetableData.SimRoomData.CurrentSeasonData;
-
-        // Check if current season is overclock, if not, quit
-        if (currentSeasonData is null || !currentSeasonData.IsOverclock)
-        {
+        var room = user.ResetableData.SimRoomData;
+        var season = room.CurrentSeasonData;
+        if (!season.IsOverclock || !room.Events.Any(entry => entry.Location.Chapter == location.Chapter &&
+            entry.Location.Stage == location.Stage && entry.Location.Order == location.Order &&
+            entry.Battle.Progress == (int)SimRoomBattleEventProgress.RewardReceived &&
+            entry.Battle.RemainingTargetHealth == 0 &&
+            GameData.Instance.SimulationRoomBattleEventTable.GetValueOrDefault(entry.Battle.Id)?.EventType ==
+                SimulationRoomEvent.BossBattle))
             return;
-        }
 
-        var events = user.ResetableData.SimRoomData.Events;
-        var simRoomEventIndex = events.FindIndex(x =>
-            x.Location.Chapter == location.Chapter && x.Location.Stage == location.Stage && x.Location.Order == location.Order);
-        if (simRoomEventIndex > -1)
+        int level = GetOverclockOptions(season.CurrentOptionList).Sum(option => option.OptionOverclockLevel);
+        var score = new OverclockHighScoreData
         {
-            var simRoomEvent = events[simRoomEventIndex];
-            // TODO: This is a temporary solution, need to find a better way to determine if the challenge is completed
-            var maxStage = events.Max(e => e.Location.Stage);
-            if (simRoomEvent.Location.Stage == maxStage)
-            {
-                var currentOptionList = currentSeasonData.CurrentOptionList;
-                if (currentOptionList.Count <= 0)
-                {
-                    // If currentOptionList is empty, quit
-                    return;
-                }
-                var ocOptionTable = GameData.Instance.SimulationRoomOcOptionTable.Values.ToList();
-                var currentOptions = ocOptionTable.Where(x => currentOptionList.Contains(x.Id)).ToList();
-                int currentOptionLevel = currentOptions.Sum(x => x.OptionOverclockLevel);
-
-
-
-                var highScoreData = CreateOrUpdateHighScoreData(currentSeasonData, currentOptionList, currentOptionLevel, ocOptionTable);
-                if (highScoreData is null) return; // If highScoreData is null, quit
-
-                if (currentOptionLevel >= 50)
-                {
-                    currentSeasonData.HasClearedLevel50 = true;
-                }
-
-                // Update User CurrentSeasonData
-                highScoreData.CreatedAt = DateTime.UtcNow.Date.ToTimestamp();
-                currentSeasonData.CurrentSeasonHighScore = highScoreData;
-                currentSeasonData.CurrentSubSeasonHighScore = highScoreData;
-                user.ResetableData.SimRoomData.CurrentSeasonData = currentSeasonData;
-            }
-        }
-        else
-        {
-            log.Warn($"Not Found User.ResetableData.SimRoomData.Events");
-        }
-
+            Season = season.CurrentSeason,
+            SubSeason = season.CurrentSubSeason,
+            OptionList = [.. season.CurrentOptionList],
+            OptionLevel = level,
+            CreatedAt = DateTime.UtcNow.ToTimestamp()
+        };
+        if (season.CurrentSeasonHighScore.Season != score.Season || level >= season.CurrentSeasonHighScore.OptionLevel)
+            season.CurrentSeasonHighScore = score;
+        if (season.CurrentSubSeasonHighScore.Season != score.Season ||
+            season.CurrentSubSeasonHighScore.SubSeason != score.SubSeason || level >= season.CurrentSubSeasonHighScore.OptionLevel)
+            season.CurrentSubSeasonHighScore = score;
+        if (level >= 50)
+            season.HasClearedLevel50 = true;
     }
-
-    private static OverclockHighScoreData? CreateOrUpdateHighScoreData(
-        OverclockData currentSeasonData, List<int> currentOptionList,
-        int currentOptionLevel, List<SimulationRoomOverclockOptionRecord> ocOptionTable)
-    {
-
-        var currentHighOptionList = currentSeasonData.CurrentSeasonHighScore.OptionList;
-
-        // If currentHighOptionList is empty, return new HighScoreData
-        if (currentHighOptionList.Count <= 0)
-        {
-            return new OverclockHighScoreData
-            {
-                Season = currentSeasonData.CurrentSeason,
-                SubSeason = currentSeasonData.CurrentSubSeason,
-                OptionList = currentOptionList,
-                OptionLevel = currentOptionLevel
-            };
-        }
-
-        // Get current high options, current high option level
-        var currentHighOptions = ocOptionTable.Where(x => currentHighOptionList.Contains(x.Id));
-        int currentHighOptionLevel = currentHighOptions.Sum(x => x.OptionOverclockLevel);
-
-        // If current option level is greater than current high option level, return new HighScoreData
-        if (currentOptionLevel >= currentHighOptionLevel)
-        {
-            return new OverclockHighScoreData
-            {
-                Season = currentSeasonData.CurrentSeason,
-                SubSeason = currentSeasonData.CurrentSubSeason,
-                OptionList = currentOptionList,
-                OptionLevel = currentOptionLevel
-            };
-        }
-
-        return null;
-    }
-
-
 }

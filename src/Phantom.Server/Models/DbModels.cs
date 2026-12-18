@@ -209,6 +209,8 @@ public class RecycleRoomResearchProgress
 // Simroom Data
 public class SimRoomData
 {
+    public bool SimpleMode { get; set; }
+    public bool SimpleBuffSelectionPending { get; set; }
     public int CurrentDifficulty { get; set; }
     public int CurrentChapter { get; set; }
     public List<int> Buffs { get; set; } = [];
@@ -263,6 +265,9 @@ public class SimRoomChapterInfo
 }
 public class SimRoomBattleEvent
 {
+    public int PendingTeam { get; set; }
+    public long[] PendingRoster { get; set; } = [];
+    public long EnteredAt { get; set; }
     public int Id { get; set; }
     public List<int> BuffOptions { get; set; } = [];
     public int Progress { get; set; }
@@ -281,6 +286,10 @@ public class SimRoomSelectionGroupElement
     public int Id { get; set; }
     public bool IsDone { get; set; }
     public int RandomBuff { get; set; }
+    public bool BuffClaimed { get; set; }
+    public List<SimRoomCharacterHp> ChangedHps { get; set; } = [];
+    public List<int> DeletedBuffs { get; set; } = [];
+    public List<int> AcquiredBuffs { get; set; } = [];
 }
 public class SimRoomCharacterHp
 {
