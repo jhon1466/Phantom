@@ -29,6 +29,22 @@ public class SetDamageTrial : LobbyMessage
             JsonDb.Save();
         }
 
+        if (response.PeriodResult == SoloRaidPeriodResult.Success)
+        {
+            // Ranking reads other players under their locks, so run it after releasing this player's lock.
+            try
+            {
+                var ranking = new ResGetSoloRaidRanking();
+                SoloRaidHelper.GetSoloRaidRanking(user, ref ranking, includeLeaderboard: false);
+                response.User = ranking.User;
+                response.TotalUserCount = ranking.TotalUserCount;
+            }
+            catch (Exception ex)
+            {
+                Logging.WriteLine($"SetDamageTrial ranking error: {ex.Message}", LogType.Error);
+            }
+        }
+
         await WriteDataAsync(response);
     }
 }

@@ -350,7 +350,7 @@ public class SoloRaidHelper
         }
     }
 
-    public static void GetSoloRaidRanking(User user, ref ResGetSoloRaidRanking response)
+    public static void GetSoloRaidRanking(User user, ref ResGetSoloRaidRanking response, bool includeLeaderboard = true)
     {
         int raidId = GetRaidId();
         using var context = GameContext.CreateNew();
@@ -376,7 +376,8 @@ public class SoloRaidHelper
 
         var ordered = scores.OrderByDescending(score => score.Damage).ThenBy(score => score.Player.ID).ToList();
         response.TotalUserCount = ordered.Count;
-        response.Rankings.AddRange(ordered.Take(100).Select((score, index) => CreateEntry(score.Player, score.Damage, index + 1)));
+        if (includeLeaderboard)
+            response.Rankings.AddRange(ordered.Take(100).Select((score, index) => CreateEntry(score.Player, score.Damage, index + 1)));
         int ownIndex = ordered.FindIndex(score => score.Player.ID == user.ID);
         response.User = CreateEntry(user, ownIndex < 0 ? 0 : ordered[ownIndex].Damage, ownIndex + 1);
 
