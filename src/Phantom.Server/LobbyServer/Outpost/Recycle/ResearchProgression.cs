@@ -4,6 +4,8 @@ namespace Phantom.Server.LobbyServer.Outpost.Recycle;
 
 internal static class ResearchProgression
 {
+    private const int LastVerifiedGeneralResearchLevel = 280;
+
     internal static bool CanUnlock(User user, RecycleResearchStatRecord research)
     {
         if (research.UnlockConditionId > 0 &&
@@ -22,7 +24,12 @@ internal static class ResearchProgression
         var cost = GameData.Instance.RecycleResearchLevels.Values.FirstOrDefault(row =>
             row.RecycleType == research.RecycleType && row.RecycleSubType == research.RecycleSubType &&
             row.RecycleLevel == progress.Level);
-        if (cost == null || cost.ItemValue <= 0 || user.GetSynchroLevel() < cost.LimitSynchroLevel)
+        if (cost == null || cost.ItemValue <= 0)
+            return null;
+
+        int targetLevel = progress.Level + 1;
+        int requiredSynchroLevel = GetRequiredSynchroLevel(research.RecycleType, targetLevel, cost.LimitSynchroLevel);
+        if (user.GetSynchroLevel() < requiredSynchroLevel)
             return null;
 
         var item = user.Items.FirstOrDefault(entry => entry.ItemType == cost.ItemId && entry.Count >= cost.ItemValue &&
@@ -31,9 +38,18 @@ internal static class ResearchProgression
             return null;
 
         item.Count -= cost.ItemValue;
-        progress.Level++;
+        progress.Level = targetLevel;
         UpdateStats(research, progress);
         return item;
+    }
+
+    private static int GetRequiredSynchroLevel(RecycleType researchType, int targetLevel, int configuredLevel)
+    {
+        if (researchType != RecycleType.Personal || targetLevel > LastVerifiedGeneralResearchLevel)
+            return configuredLevel;
+
+        // General Research 11 requires Synchro 80, then each block of 10 requires 20 more.
+        return targetLevel <= 10 ? 1 : 80 + (targetLevel - 11) / 10 * 20;
     }
 
     internal static void UpdateStats(RecycleResearchStatRecord research, RecycleRoomResearchProgress progress)
