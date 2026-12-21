@@ -1,4 +1,5 @@
 using Phantom.Server.Data;
+using Phantom.Server.Utils;
 
 namespace Phantom.Server.LobbyServer.Outpost.Recycle;
 
@@ -21,23 +22,43 @@ internal static class ResearchProgression
     internal static DbItemData? TryLevelUp(User user, RecycleResearchStatRecord research,
         RecycleRoomResearchProgress progress, DbItemData? requiredStack = null)
     {
+        int targetLevel = progress.Level + 1;
         var cost = GameData.Instance.RecycleResearchLevels.Values.FirstOrDefault(row =>
             row.RecycleType == research.RecycleType && row.RecycleSubType == research.RecycleSubType &&
             row.RecycleLevel == progress.Level);
         if (cost == null || cost.ItemValue <= 0)
+        {
+            Logging.WriteLine($"[recycling-room] Research {research.Id} level {targetLevel}: no valid upgrade cost.", LogType.Info);
             return null;
+        }
 
-        int targetLevel = progress.Level + 1;
         int requiredSynchroLevel = GetRequiredSynchroLevel(research.RecycleType, targetLevel, cost.LimitSynchroLevel);
-        if (user.GetSynchroLevel() < requiredSynchroLevel)
+        int synchroLevel = user.GetSynchroLevel();
+        if (synchroLevel < requiredSynchroLevel)
+        {
+            Logging.WriteLine($"[recycling-room] Research {research.Id} level {targetLevel}: Synchro {synchroLevel}, requires {requiredSynchroLevel}.", LogType.Info);
+            return null;
+        }
+
+        if (requiredStack != null && requiredStack.ItemType != cost.ItemId)
             return null;
 
-        var item = user.Items.FirstOrDefault(entry => entry.ItemType == cost.ItemId && entry.Count >= cost.ItemValue &&
-            (requiredStack == null || entry == requiredStack));
-        if (item == null)
+        var stacks = user.Items.Where(entry => entry.ItemType == cost.ItemId && entry.Csn == 0).ToList();
+        long available = stacks.Sum(entry => (long)entry.Count);
+        long remaining = available - cost.ItemValue;
+        if (stacks.Count == 0 || remaining < 0 || remaining > int.MaxValue)
+        {
+            Logging.WriteLine($"[recycling-room] Research {research.Id} level {targetLevel}: item {cost.ItemId}, available {available}, cost {cost.ItemValue}.", LogType.Info);
             return null;
+        }
 
-        item.Count -= cost.ItemValue;
+        // The General Research response carries one item update. Keep the first inventory ISN
+        // and report the remaining quantity across all stacks of this material.
+        var item = stacks[0];
+        item.Count = (int)remaining;
+        foreach (var extra in stacks.Skip(1))
+            user.Items.Remove(extra);
+
         progress.Level = targetLevel;
         UpdateStats(research, progress);
         return item;
