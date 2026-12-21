@@ -5,6 +5,8 @@ namespace Phantom.Server.LobbyServer.Outpost.Recycle;
 
 internal static class ResearchProgression
 {
+    internal const int GeneralResearchId = 1001;
+    private const int RecyclingEnergyItemId = 7040001;
     private const int LastVerifiedGeneralResearchLevel = 280;
 
     internal static bool CanUnlock(User user, RecycleResearchStatRecord research)
@@ -23,20 +25,16 @@ internal static class ResearchProgression
         RecycleRoomResearchProgress progress, DbItemData? requiredStack = null)
     {
         int targetLevel = progress.Level + 1;
-        var cost = GameData.Instance.RecycleResearchLevels.Values.FirstOrDefault(row =>
-            row.RecycleType == research.RecycleType && row.RecycleSubType == research.RecycleSubType &&
-            row.RecycleLevel == progress.Level);
-        if (cost == null || cost.ItemValue <= 0)
+        if (GetUpgradeCost(research, targetLevel) is not { } cost)
         {
             Logging.WriteLine($"[recycling-room] Research {research.Id} level {targetLevel}: no valid upgrade cost.", LogType.Info);
             return null;
         }
 
-        int requiredSynchroLevel = GetRequiredSynchroLevel(research.RecycleType, targetLevel, cost.LimitSynchroLevel);
         int synchroLevel = user.GetSynchroLevel();
-        if (synchroLevel < requiredSynchroLevel)
+        if (synchroLevel < cost.RequiredSynchroLevel)
         {
-            Logging.WriteLine($"[recycling-room] Research {research.Id} level {targetLevel}: Synchro {synchroLevel}, requires {requiredSynchroLevel}.", LogType.Info);
+            Logging.WriteLine($"[recycling-room] Research {research.Id} level {targetLevel}: Synchro {synchroLevel}, requires {cost.RequiredSynchroLevel}.", LogType.Info);
             return null;
         }
 
@@ -64,13 +62,28 @@ internal static class ResearchProgression
         return item;
     }
 
-    private static int GetRequiredSynchroLevel(RecycleType researchType, int targetLevel, int configuredLevel)
+    private static (int ItemId, int ItemValue, int RequiredSynchroLevel)? GetUpgradeCost(
+        RecycleResearchStatRecord research, int targetLevel)
     {
-        if (researchType != RecycleType.Personal || targetLevel > LastVerifiedGeneralResearchLevel)
-            return configuredLevel;
+        if (research.Id == GeneralResearchId && targetLevel is >= 2 and <= LastVerifiedGeneralResearchLevel)
+        {
+            int energy = targetLevel switch
+            {
+                <= 10 => 10,
+                <= 20 => 30,
+                <= 190 => 50,
+                _ => 60
+            };
 
-        // General Research 11 requires Synchro 80, then each block of 10 requires 20 more.
-        return targetLevel <= 10 ? 1 : 80 + (targetLevel - 11) / 10 * 20;
+            // General Research 11 requires Synchro 80, then each block of 10 requires 20 more.
+            int requiredSynchroLevel = targetLevel <= 10 ? 1 : 80 + (targetLevel - 11) / 10 * 20;
+            return (RecyclingEnergyItemId, energy, requiredSynchroLevel);
+        }
+
+        var cost = GameData.Instance.RecycleResearchLevels.Values.FirstOrDefault(row =>
+            row.RecycleType == research.RecycleType && row.RecycleSubType == research.RecycleSubType &&
+            row.RecycleLevel == targetLevel - 1 && row.ItemId > 0 && row.ItemValue > 0);
+        return cost == null ? null : (cost.ItemId, cost.ItemValue, cost.LimitSynchroLevel);
     }
 
     internal static void UpdateStats(RecycleResearchStatRecord research, RecycleRoomResearchProgress progress)
