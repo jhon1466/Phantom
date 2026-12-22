@@ -13,8 +13,8 @@ public class GetInventoryData : LobbyMessage
         ResGetInventoryData response = new();
         lock (user)
         {
-            response.Items.AddRange(user.Items.Select(NetUtils.ToNet));
             HarmonyCubeSnapshot.AddTo(user, response.HarmonyCubes, response.ArenaHarmonyCubes);
+            response.Items.AddRange(user.Items.Select(NetUtils.ToNet));
         }
 
 
