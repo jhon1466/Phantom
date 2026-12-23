@@ -965,7 +965,7 @@ export default function GMApp() {
 
           {/* Accounts & Currencies */}
           <Show when={tab() === 'ordinary-recruit' && connected()}>
-            <OrdinaryRecruitPanel api={api} account={selectedUser()} language={gameLang()} />
+            <OrdinaryRecruitPanel api={api} account={selectedUser()} language={gameLang()} server={baseUrl()} />
           </Show>
 
           <Show when={tab() === 'accounts' && connected()}>
