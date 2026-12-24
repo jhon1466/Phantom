@@ -8,6 +8,8 @@ namespace Phantom.Server.LobbyServer.Event.Mission;
 [GameRequest("/event/dailymission/obtainreward")]
 public class ObtainDailyMissionReward : LobbyMessage
 {
+    private const int DayByDayEventId = 20001;
+
     protected override async Task HandleAsync()
     {
         var request = await ReadData<ReqObtainDailyEventReward>();
@@ -119,8 +121,13 @@ public class ObtainDailyMissionReward : LobbyMessage
         if (mission.Trigger == Trigger.GachaCharacter)
             return user.GetGachaTotalCount() >= mission.ConditionValue;
 
+        // TriggerSync sends this credit to the client as SendFriendShipPoint.
+        // Match the displayed lifetime progress when validating Day by Day claims.
+        bool includeDisplayedSocialCredit = mission.EventId == DayByDayEventId &&
+            mission.Trigger == Trigger.SendFriendShipPoint;
         var triggers = GameContext.Triggers.Where(trigger => trigger.UserId == user.ID &&
-            trigger.Type == mission.Trigger);
+            (trigger.Type == mission.Trigger ||
+                (includeDisplayedSocialCredit && trigger.Type == TriggerModelNew.MissionPassSocialPointCredit)));
         if (mission.ConditionId != 0)
             triggers = triggers.Where(trigger => trigger.ConditionId == mission.ConditionId);
 
