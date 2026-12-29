@@ -24,7 +24,7 @@ public class GetCharacterData : LobbyMessage
                     Skill1Lv = item.Skill1Lvl,
                     Skill2Lv = item.Skill2Lvl,
                     CostumeId = item.CostumeId,
-                    Lv = user.GetCharacterLevel(item.Csn, item.Level),
+                    Lv = item.Level,
                     Grade = item.Grade,
                     Tid = item.Tid,
                     UltiSkillLv = item.UltimateLevel

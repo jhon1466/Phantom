@@ -194,7 +194,8 @@ public class SynchroOneClick : LobbyMessage
             {
                 Csn = character.Csn,
                 Tid = character.Tid,
-                Lv = user.GetCharacterLevel(character.Csn, character.Level),
+                // The client applies SynchroLv separately to characters registered in Slots.
+                Lv = character.Level,
                 Grade = character.Grade,
                 CostumeId = character.CostumeId,
                 UltiSkillLv = character.UltimateLevel,
