@@ -29,7 +29,7 @@ public class SynchroOneClick : LobbyMessage
 
         var data = GameData.Instance;
         var selected = request.Chars.ToDictionary(entry => entry.Csn);
-        var foundation = user.Characters.OrderByDescending(character => character.Level).Take(5)
+        var foundation = user.GetSynchroStandardCharacters()
             .Select(character => (long)character.Csn).ToHashSet();
         var slots = user.SynchroSlots.ToDictionary(slot => slot.Slot);
         var replacements = new Dictionary<SynchroSlot, CharacterModel>();
@@ -52,7 +52,9 @@ public class SynchroOneClick : LobbyMessage
                 !foundation.Contains(entry.Csn) || user.GetSynchro(entry.Csn) ||
                 user.GetCharacterBySerialNumber(slot.CharacterSerialNumber) is not { } incoming ||
                 user.GetCharacterBySerialNumber(entry.Csn) is not { } outgoing ||
-                outgoing.Level == 200 || !inheritedLevels.TryAdd(incoming.Csn, outgoing.Level))
+                outgoing.Level >= 200 ||
+                (incoming.Level > outgoing.Level && incoming.Level > outgoing.GetLevelCap()) ||
+                !inheritedLevels.TryAdd(incoming.Csn, outgoing.Level))
                 throw new BadHttpRequestException("Invalid Synchro Device replacement slots.");
 
             replacements.Add(slot, outgoing);
@@ -74,10 +76,8 @@ public class SynchroOneClick : LobbyMessage
                 throw new BadHttpRequestException("Invalid Synchro Device character.");
 
             int startingLevel = inheritedLevels.GetValueOrDefault(entry.Csn, character.Level);
-            int maxLevel = data.CharacterTable.TryGetValue(character.Tid, out var record) &&
-                data.GradeCoreTable.TryGetValue(record.GradeCoreId, out var grade) && grade.MaxLevel > 0
-                    ? Math.Min(200, grade.MaxLevel) : 200;
-            if (entry.Lv < startingLevel || (entry.Lv > startingLevel && entry.Lv > maxLevel))
+            if (entry.Lv < startingLevel ||
+                (entry.Lv != character.Level && entry.Lv > character.GetLevelCap()))
                 throw new BadHttpRequestException("Invalid Synchro Device level.");
 
             // A promoted character inherits the outgoing character's training before leveling up.
@@ -178,7 +178,7 @@ public class SynchroOneClick : LobbyMessage
     private static ResSynchroOneClick CreateResponse(User user, IEnumerable<long> characters)
     {
         var response = new ResSynchroOneClick { SynchroLv = user.GetSynchroLevel() };
-        response.SynchroCharacters.AddRange(user.Characters.OrderByDescending(character => character.Level).Take(5)
+        response.SynchroCharacters.AddRange(user.GetSynchroStandardCharacters()
             .Select(character => (long)character.Csn));
         response.Currencies.AddRange(user.Currency.Select(currency =>
             new NetUserCurrencyData { Type = (int)currency.Key, Value = currency.Value }));

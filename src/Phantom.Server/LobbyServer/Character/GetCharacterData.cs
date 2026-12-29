@@ -13,6 +13,15 @@ public class GetCharacterData : LobbyMessage
             Stage.ClearStage.EnsureDefaultCharacters(user);
         }
 
+        ResGetCharacterData response;
+        lock (user)
+            response = CreateResponse(user);
+
+        await WriteDataAsync(response);
+    }
+
+    private static ResGetCharacterData CreateResponse(User user)
+    {
         ResGetCharacterData response = new();
         foreach (CharacterModel item in user.Characters)
         {
@@ -39,13 +48,11 @@ public class GetCharacterData : LobbyMessage
             }
         }
 
-        List<CharacterModel> highestLevelCharacters = [.. user.Characters.OrderByDescending(x => x.Level).Take(5)];
-
-        foreach (CharacterModel? c in highestLevelCharacters)
+        foreach (var c in user.GetSynchroStandardCharacters())
         {
             response.SynchroStandardCharacters.Add(c.Csn);
         }
 
-        await WriteDataAsync(response);
+        return response;
     }
 }
