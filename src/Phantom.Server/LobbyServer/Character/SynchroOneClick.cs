@@ -118,7 +118,7 @@ public class SynchroOneClick : LobbyMessage
                 4 => CurrencyType.CharacterExp2,
                 _ => throw new BadHttpRequestException("Unsupported Synchro Device consumable.")
             };
-            long amount = NetUtils.GetOutpostRewardAmount(user, currency, box.UseValue / 60.0, false);
+            long amount = NetUtils.GetOutpostCaseRewardAmount(user, currency, box.UseValue);
             balances[currency] = checked(balances.GetValueOrDefault(currency) + amount * entry.Count);
             var remaining = item.CopyForInventoryReward();
             remaining.Count -= (int)usedCount;
