@@ -43,8 +43,7 @@ public class SynchroOneClick : LobbyMessage
             request.Chars.All(entry => user.GetCharacterBySerialNumber(entry.Csn) is { } character &&
                 character.Level >= entry.Lv);
         if (alreadyApplied)
-            return CreateResponse(user, selected.Keys.Concat(request.ReplaceSlots.Select(entry => entry.Csn)),
-                request.ReplaceSlots.Select(entry => slots[entry.Slot]));
+            return CreateResponse(user, selected.Keys.Concat(request.ReplaceSlots.Select(entry => entry.Csn)));
 
         foreach (var entry in request.ReplaceSlots)
         {
@@ -95,7 +94,7 @@ public class SynchroOneClick : LobbyMessage
         }
 
         if (levelUps == 0 && replacements.Count == 0)
-            return CreateResponse(user, selected.Keys, []);
+            return CreateResponse(user, selected.Keys);
 
         var balances = new Dictionary<CurrencyType, long>(user.Currency);
         var consumed = new Dictionary<DbItemData, DbItemData>();
@@ -167,7 +166,7 @@ public class SynchroOneClick : LobbyMessage
             LevelUp.ReportHighestLevel(user, GameContext);
         }
 
-        var response = CreateResponse(user, levels.Keys.Select(character => (long)character.Csn), replacements.Keys);
+        var response = CreateResponse(user, levels.Keys.Select(character => (long)character.Csn));
         if (consumed.Count > 0)
         {
             response.Reward = new NetRewardData { PassPoint = new() };
@@ -176,14 +175,15 @@ public class SynchroOneClick : LobbyMessage
         return response;
     }
 
-    private static ResSynchroOneClick CreateResponse(User user, IEnumerable<long> characters, IEnumerable<SynchroSlot> slots)
+    private static ResSynchroOneClick CreateResponse(User user, IEnumerable<long> characters)
     {
         var response = new ResSynchroOneClick { SynchroLv = user.GetSynchroLevel() };
         response.SynchroCharacters.AddRange(user.Characters.OrderByDescending(character => character.Level).Take(5)
             .Select(character => (long)character.Csn));
         response.Currencies.AddRange(user.Currency.Select(currency =>
             new NetUserCurrencyData { Type = (int)currency.Key, Value = currency.Value }));
-        response.Slots.AddRange(slots.Select(slot => new NetSynchroSlot
+        // Refresh the complete slot list, including empty slots and unchanged registrations.
+        response.Slots.AddRange(user.SynchroSlots.OrderBy(slot => slot.Slot).Select(slot => new NetSynchroSlot
         {
             Slot = slot.Slot,
             Csn = slot.CharacterSerialNumber,
@@ -194,7 +194,7 @@ public class SynchroOneClick : LobbyMessage
             {
                 Csn = character.Csn,
                 Tid = character.Tid,
-                Lv = character.Level,
+                Lv = user.GetCharacterLevel(character.Csn, character.Level),
                 Grade = character.Grade,
                 CostumeId = character.CostumeId,
                 UltiSkillLv = character.UltimateLevel,
