@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Net;
 using log4net;
 using Microsoft.AspNetCore.Http;
@@ -10,58 +9,52 @@ namespace Phantom.Server.LobbyServer.PartyMatch;
 /// <summary>
 /// Co-op match server (the game's MatchWebClient, JSON over HTTPS at ResGetServerInfo.MatchUrl):
 /// Match/GetTicketStatus, GetMatchStatus, AcceptMatch, CancelMatch, GetAssignment.
-/// Every ticket is matched at once with the rest of its party, and everyone is accepted.
+/// Party tickets skip the public queue and are preaccepted.
 /// </summary>
 public static class MatchService
 {
     private static readonly ILog log = LogManager.GetLogger(typeof(MatchService));
-    private record Ticket(string MatchId, int Players);
-    private static readonly ConcurrentDictionary<string, Ticket> Tickets = new();
-    /// <summary>Solo (random) tickets whose player pressed Accept on the "match found" popup.</summary>
-    private static readonly ConcurrentDictionary<string, bool> Accepted = new();
-
-    public static void Register(string ticketId, string matchId, int players) =>
-        Tickets[ticketId] = new Ticket(matchId, Math.Max(1, players));
-
-    public static string? MatchIdForTicket(string ticketId) => Tickets.TryGetValue(ticketId, out var t) ? t.MatchId : null;
-
-    public static int ExpectedPlayers(string matchId) =>
-        Tickets.Values.Where(t => t.MatchId == matchId).Select(t => t.Players).DefaultIfEmpty(1).Max();
-
     public static bool IsMatchPath(PathString path) => path.Value?.Contains("/Match/", StringComparison.OrdinalIgnoreCase) == true;
 
     public static async Task HandleAsync(HttpContext ctx)
     {
         string body = await new StreamReader(ctx.Request.Body).ReadToEndAsync();
         string op = ctx.Request.Path.Value![(ctx.Request.Path.Value!.LastIndexOf('/') + 1)..];
-        log.Info($"[Match] {op} {body}");
+        log.Info($"[Match] {op}");
         JObject req;
         try { req = JObject.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body); } catch { req = []; }
         string ticket = (string?)req.GetValue("TicketId", StringComparison.OrdinalIgnoreCase) ?? "";
-        var t = Tickets.GetValueOrDefault(ticket) ?? new Ticket(ticket, 1);
+        if (CoopMatchmaking.IsManagedId(ticket))
+        {
+            string matchId = (string?)req.GetValue("MatchId", StringComparison.OrdinalIgnoreCase) ?? "";
+            bool? accept = (bool?)req.GetValue("Accept", StringComparison.OrdinalIgnoreCase);
+            var (status, response) = CoopMatchmaking.Poll(ticket, matchId, op, accept,
+                op == "GetAssignment" ? RoomHost(ctx) : "");
+            ctx.Response.StatusCode = status;
+            if (status != StatusCodes.Status200OK)
+                Utils.Logging.WriteLine($"[Coop] Match operation {op} returned HTTP {status}.");
+            if (response != null)
+            {
+                ctx.Response.ContentType = "application/json";
+                await ctx.Response.WriteAsync(JsonConvert.SerializeObject(response));
+            }
+            return;
+        }
         object? res = op switch
         {
-            "GetTicketStatus" => new { MatchId = t.MatchId },
+            "GetTicketStatus" => new { MatchId = ticket },
             "GetMatchStatus" => new
             {
-                MatchId = t.MatchId,
-                // Random matches show an accept popup: report "waiting" until the player accepts.
-                ListAcceptStatus = Enumerable.Repeat(ticket.StartsWith("solo-") && !Accepted.ContainsKey(ticket) ? 0 : 1, t.Players).ToList(),
+                MatchId = ticket,
+                ListAcceptStatus = new[] { 1 },
                 MatchedAt = DateTime.UtcNow,
             },
-            "AcceptMatch" => Accept(ticket),
-            "GetAssignment" => new { RoomIp = RoomHost(ctx), Port = CoopRoomProbe.Port, RoomId = t.MatchId },
+            "GetAssignment" => new { RoomIp = RoomHost(ctx), Port = CoopRoomProbe.Port, RoomId = ticket },
             _ => new { },
         };
         ctx.Response.StatusCode = 200;
         ctx.Response.ContentType = "application/json";
         await ctx.Response.WriteAsync(JsonConvert.SerializeObject(res));
-    }
-
-    private static object Accept(string ticket)
-    {
-        Accepted[ticket] = true;
-        return new { };
     }
 
     public static string RoomHost(HttpContext? ctx)

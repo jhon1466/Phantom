@@ -254,17 +254,9 @@ public class StartPartyMatch : LobbyMessage
         ReqStartPartyMatch req = await ReadData<ReqStartPartyMatch>();
         User user = GetUser();
         ResStartPartyMatch response = new();
-        var party = PartyManager.Get(req.PartyId);
-        if (party != null)
-        {
-            party.Started = true;
-            foreach (var member in party.Members)
-            {
-                string ticket = $"{party.Id}-{member}";
-                MatchService.Register(ticket, party.Id, party.Members.Count);
-                response.UserTicketIds.Add(new UserTicketModel { Usn = (long)member, TicketId = ticket });
-            }
-        }
+        var members = PartyManager.StartMatch(req.PartyId, user.ID);
+        if (members.Length > 0)
+            response.UserTicketIds.AddRange(CoopMatchmaking.RegisterParty(members, req.EventId, req.MatchType));
         log.Info($"[Coop] user {user.ID} started party match {req.PartyId} event {req.EventId} type {req.MatchType}");
         await WriteDataAsync(response);
     }
@@ -280,8 +272,7 @@ public class StartMatch : LobbyMessage
         ReqStartMatch req = await ReadData<ReqStartMatch>();
         User user = GetUser();
         log.Info($"[Coop] user {user.ID} started random match event {req.EventId} type {req.MatchType}");
-        string ticket = $"solo-{user.ID}-{DateTime.UtcNow.Ticks}";
-        MatchService.Register(ticket, ticket, 1);
+        string ticket = CoopMatchmaking.Enqueue(user.ID, req.EventId, req.MatchType);
         await WriteDataAsync(new ResStartMatch { TicketId = ticket, Result = StartMatchResult.Success });
     }
 }
@@ -292,7 +283,10 @@ public class GetMultiRaidRewardedCount : LobbyMessage
     protected override async Task HandleAsync()
     {
         var req = await ReadData<ReqGetMultiRaidRewardedCount>();
-        GetUser().ResetableData.MultiRaidRewardedCount.TryGetValue(req.EventId, out int done);
+        var user = GetUser();
+        int done;
+        lock (user)
+            done = user.ResetableData.MultiRaidRewardedCount.GetValueOrDefault(req.EventId);
         await WriteDataAsync(new ResGetMultiRaidRewardedCount { RewardedCount = done });
     }
 }
@@ -308,28 +302,31 @@ public class ClearMultiRaid : LobbyMessage
         User user = GetUser();
         log.Info($"[Coop] user {user.ID} cleared multiraid event {req.EventId} match {req.MatchId} damage {req.Damage}");
         ResClearMultiRaid response = new() { IsReward = false };
-        user.MultiRaidBestDamage.TryGetValue(req.EventId, out long best);
-        if (req.Damage > best) { user.MultiRaidBestDamage[req.EventId] = req.Damage; JsonDb.Save(); }
+        if (req.MatchType == MatchType.Challenge)
+            CoopRankingSettlement.RecordScore(user, req.EventId, req.Damage);
         var raid = MultiRaidHelper.RaidForEvent(req.EventId);
         if (raid != null)
         {
-            user.ResetableData.MultiRaidRewardedCount.TryGetValue(req.EventId, out int done);
-            int limit = raid.RewardLimitCount > 0 ? raid.RewardLimitCount : 3;
-            if (done < limit)
+            lock (user)
             {
-                int rewardId = GameData.Instance.GetConditionReward(raid.ConditionRewardGroup, req.Damage);
-                if (rewardId != 0)
+                int done = user.ResetableData.MultiRaidRewardedCount.GetValueOrDefault(req.EventId);
+                int limit = raid.RewardLimitCount > 0 ? raid.RewardLimitCount : 3;
+                if (done < limit)
                 {
-                    response.IsReward = true;
-                    response.RewardData = RewardUtils.RegisterRewardsForUser(user, rewardId);
-                    user.ResetableData.MultiRaidRewardedCount[req.EventId] = done + 1;
-                    JsonDb.Save();
+                    int rewardId = GameData.Instance.GetConditionReward(raid.ConditionRewardGroup, req.Damage);
+                    if (rewardId != 0)
+                    {
+                        response.IsReward = true;
+                        response.RewardData = RewardUtils.RegisterRewardsForUser(user, rewardId);
+                        user.ResetableData.MultiRaidRewardedCount[req.EventId] = done + 1;
+                        JsonDb.Save();
+                    }
+                    else log.Warn($"[Coop] no reward for damage {req.Damage} in group {raid.ConditionRewardGroup}");
                 }
-                else log.Warn($"[Coop] no reward for damage {req.Damage} in group {raid.ConditionRewardGroup}");
             }
         }
         else log.Warn($"[Coop] no multi raid data for event {req.EventId}");
-        foreach (long usn in req.UsnList)
+        foreach (long usn in req.UsnList.Where(usn => usn > 0))
             response.UserDataList.Add(LobbyHandler.CreateWholeUserDataFromDbUser((ulong)usn));
         await WriteDataAsync(response);
     }
@@ -387,16 +384,12 @@ public static class MultiRaidHelper
     /// <summary>Every player's best damage for an event, highest first.</summary>
     public static List<NetMultiRaidRankingData> Ranking(int eventId)
     {
-        var rows = JsonDb.Instance.Users
-            .Select(u => (u, dmg: u.MultiRaidBestDamage.TryGetValue(eventId, out var d) ? d : 0))
-            .Where(x => x.dmg > 0)
-            .OrderByDescending(x => x.dmg)
-            .ToList();
+        var rows = CoopRankingSettlement.CurrentRanking(eventId);
         return rows.Select((x, i) => new NetMultiRaidRankingData
         {
             Rank = i + 1,
-            Score = x.dmg,
-            User = LobbyHandler.CreateWholeUserDataFromDbUser(x.u),
+            Score = x.Damage,
+            User = LobbyHandler.CreateWholeUserDataFromDbUser(x.User),
         }).ToList();
     }
 
